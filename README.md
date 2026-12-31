@@ -1,8 +1,6 @@
 # FineDesk
 
-FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, phone-to-phone or phone-to-tablet view and control, consented file browse and transfer, and explicit clipboard Copy and Paste.
-
-This build does not include ring.
+FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, phone-to-phone or phone-to-tablet view and control, consented file browse and transfer, explicit clipboard Copy and Paste, and ring-the-phone.
 
 ## What you need
 
@@ -43,6 +41,8 @@ gradlew.bat assembleDebug
 ```
 
 Install `android/app/build/outputs/apk/debug/app-debug.apk` on each phone or tablet. The application id is `app.finedesk.client`. Tablets use the same Android client.
+
+For a personal signed release APK, see `docs/signing.md`. Debug signing is enough for sideload on your own phone.
 
 ## Pair with a PIN
 
@@ -100,6 +100,24 @@ A tablet uses the same steps as a phone.
 
 Stop on either device ends the files or clipboard session.
 
+## Ring the phone
+
+1. Pair the phone or tablet with a PC, or with another phone or tablet.
+2. On the requesting device, choose **Ring phone** or **Ring** for that Android device.
+3. On the phone, choose **Allow** or **Deny**. Deny starts no ring and no hidden session.
+4. After Allow, the phone shows a loud ring screen and plays a local alarm sound.
+5. Choose **Stop** on the phone, press a volume key, or choose **Stop** on the requesting device.
+
+Ring is not offered toward the PC. A ring Allow does not start screen capture.
+
+## Reach other networks
+
+FineDesk uses STUN so two devices can find each other across NAT. The Windows client also tries to host TURN on UDP `3478` and gives paired clients time-limited credentials. The long-lived TURN secret stays on the signaling host.
+
+If a session cannot connect, check that both devices can reach the private TLS signaling address. For a stricter NAT, keep TURN enabled, or run your own TURN with the secret in the signaling data folder. Set `FINEDESK_TURN=0` to leave TURN off. Set `FINEDESK_TURN_URLS` if TURN runs on another machine that shares that secret.
+
+If signaling drops, FineDesk reconnects the signaling link and stops the current session. It does not restore remote input. Start a new session and Allow again.
+
 ## Protocol and security
 
-See `docs/protocol.md`, `docs/pairing.md`, and `docs/security.md`.
+See `docs/protocol.md`, `docs/pairing.md`, `docs/security.md`, and `docs/signing.md`.

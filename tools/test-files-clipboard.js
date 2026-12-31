@@ -24,13 +24,14 @@ function tempVault(name) {
 }
 
 describe("FineDesk files and clipboard protocol", () => {
-  it("accepts files and clipboard sessions and keeps ring unused", () => {
+  it("accepts files and clipboard sessions and keeps ring separate", () => {
     assert.deepEqual(normalizeSessionActions(["files", "clipboard"]), ["files", "clipboard"]);
     assert.equal(sessionAllowsFiles(["files"]), true);
     assert.equal(sessionAllowsClipboard(["clipboard"]), true);
     assert.equal(sessionIsDataOnly(["files", "clipboard"]), true);
     assert.equal(sessionIsDataOnly(["view_screen", "files"]), false);
-    assert.equal(normalizeSessionActions(["ring"]), null);
+    assert.deepEqual(normalizeSessionActions(["ring"]), ["ring"]);
+    assert.equal(normalizeSessionActions(["files", "ring"]), null);
   });
 
   it("rejects path escape and malformed file messages", () => {

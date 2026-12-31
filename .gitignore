@@ -9,6 +9,9 @@ android/build/
 android/local.properties
 *.apk
 *.aab
+*.keystore
+android/personal.keystore
+signing-local/
 *.log
 .DS_Store
 data/

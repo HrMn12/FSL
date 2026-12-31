@@ -192,7 +192,11 @@ async function startShareViewer(session) {
   stopShareViewer();
   showSharePanel(session);
   setShareStatus(`Waiting for ${session.name} to Allow or Deny.`);
-  const pc = new RTCPeerConnection({ iceServers: [] });
+  const pc = new RTCPeerConnection(rtcConfig());
+  watchIceFailure(pc, (message) => {
+    window.finedesk.stopSession();
+    setShareStatus(message);
+  });
   if (session.files) {
     bindChannel(pc.createDataChannel("files"));
   }
@@ -221,7 +225,11 @@ async function startHostDataRtc(offer) {
     files: Boolean(offer.files),
     clipboard: Boolean(offer.clipboard),
   });
-  const pc = new RTCPeerConnection({ iceServers: [] });
+  const pc = new RTCPeerConnection(rtcConfig());
+  watchIceFailure(pc, (message) => {
+    window.finedesk.stopSession();
+    setShareStatus(message);
+  });
   pc.ondatachannel = (event) => bindChannel(event.channel);
   pc.onicecandidate = (event) => {
     if (event.candidate) {

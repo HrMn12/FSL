@@ -119,7 +119,7 @@ class DataSessionService : Service() {
     private fun createPeer(): PeerConnection {
         val existing = peer
         if (existing != null) return existing
-        val connection = factory!!.createPeerConnection(PeerConnection.RTCConfiguration(emptyList()), observer())
+        val connection = factory!!.createPeerConnection(FineDeskApp.instance.rtcConfig(), observer())
             ?: throw IllegalStateException("Could not create a data peer connection")
         peer = connection
         return connection
@@ -128,7 +128,12 @@ class DataSessionService : Service() {
     private fun observer(): PeerConnection.Observer {
         return object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
-            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {}
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
+                if (state == PeerConnection.IceConnectionState.FAILED) {
+                    FineDeskApp.instance.log(IceConfig.FAIL_MESSAGE)
+                    FineDeskApp.instance.host.stop("ice_failed")
+                }
+            }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
             override fun onIceCandidate(candidate: IceCandidate?) {

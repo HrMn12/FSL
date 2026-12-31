@@ -13,7 +13,7 @@
         <span class="mark">FD</span>
         <div>
           <h1>FineDesk</h1>
-          <p>Private screen, files, and clipboard for your own devices</p>
+          <p>Private screen, files, clipboard, and phone ring for your own devices</p>
         </div>
       </div>
       <div id="conn" class="pill">Starting signaling…</div>
@@ -29,6 +29,7 @@
           <div><dt>Signaling</dt><dd id="signal-url" class="mono">—</dd></div>
           <div><dt>Certificate pin</dt><dd id="cert-pin" class="mono">—</dd></div>
           <div><dt>Files folder</dt><dd id="share-folder" class="mono">—</dd></div>
+          <div><dt>ICE</dt><dd id="ice-status" class="mono">—</dd></div>
         </dl>
         <div class="row">
           <button id="choose-folder">Choose folder</button>
@@ -128,6 +129,9 @@
         <button id="viewer-stop">Stop</button>
       </div>
       <video id="phone-video" autoplay playsinline muted></video>
+      <div id="ring-panel" class="ring-panel hidden">
+        <p id="ring-panel-copy">The phone must Allow before it rings. Deny starts no ring and no hidden session.</p>
+      </div>
       <div id="phone-keys" class="phone-keys hidden">
         <button data-nav="Back" class="ghost">Back</button>
         <button data-nav="Home" class="ghost">Home</button>
@@ -141,6 +145,7 @@
       <button id="session-stop">Stop</button>
     </div>
 
+    <script src="ice.js"></script>
     <script src="share.js"></script>
     <script src="app.js"></script>
   </body>

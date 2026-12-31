@@ -202,13 +202,20 @@ object Protocol {
         val unique = mutableListOf<String>()
         for (index in 0 until actions.length()) {
             val action = actions.optString(index)
-            if (action != "view_screen" && action != "control" && action != "control_input" && action != "files" && action != "clipboard") return null
+            if (action != "view_screen" && action != "control" && action != "control_input" && action != "files" && action != "clipboard" && action != "ring") return null
             if (unique.contains(action)) return null
             unique.add(action)
+        }
+        if (unique.contains("ring")) {
+            return if (unique.size == 1) unique else null
         }
         if ((unique.contains("control") || unique.contains("control_input")) && !unique.contains("view_screen")) return null
         if (!unique.contains("view_screen") && !unique.contains("files") && !unique.contains("clipboard")) return null
         return unique
+    }
+
+    fun sessionIsRing(actions: List<String>?): Boolean {
+        return actions != null && actions.size == 1 && actions[0] == "ring"
     }
 
     fun sessionHasControl(actions: List<String>?): Boolean {
@@ -228,7 +235,7 @@ object Protocol {
     }
 
     fun sessionIsDataOnly(actions: List<String>?): Boolean {
-        return actions != null && !sessionHasView(actions) && (sessionAllowsFiles(actions) || sessionAllowsClipboard(actions))
+        return actions != null && !sessionHasView(actions) && !sessionIsRing(actions) && (sessionAllowsFiles(actions) || sessionAllowsClipboard(actions))
     }
 
     fun randomId(): String = java.util.UUID.randomUUID().toString()

@@ -37,6 +37,10 @@ class FineDeskApp : Application() {
         lastCertPin = prefs.getString("pin", "").orEmpty()
     }
 
+    fun rtcConfig(): org.webrtc.PeerConnection.RTCConfiguration {
+        return IceConfig.rtcConfig(signaling.ice)
+    }
+
     fun rememberSignaling(url: String, pin: String) {
         lastSignalingUrl = url
         lastCertPin = pin

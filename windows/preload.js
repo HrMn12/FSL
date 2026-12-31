@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld("finedesk", {
   stopSession: () => ipcRenderer.invoke("session:stop"),
   viewPhone: (payload) => ipcRenderer.invoke("session:view-phone", payload),
   shareSession: (payload) => ipcRenderer.invoke("session:share", payload),
+  ringPhone: (payload) => ipcRenderer.invoke("session:ring-phone", payload),
   chooseFolder: () => ipcRenderer.invoke("folder:choose"),
   listLocalFiles: (rel) => ipcRenderer.invoke("files:local-list", rel),
   listRemoteFiles: (payload) => ipcRenderer.invoke("files:list-remote", payload),

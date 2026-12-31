@@ -123,6 +123,17 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
             clipboard.text = "Clipboard ${peer.name}"
             clipboard.setOnClickListener { startShare(peer, files = false, clipboard = true) }
             actions.addView(clipboard)
+            if (peer.isAndroidHost) {
+                val ring = Button(this)
+                ring.text = "Ring ${peer.name}"
+                ring.setOnClickListener {
+                    startActivity(
+                        Intent(this, RingRequestActivity::class.java)
+                            .putExtra(RingRequestActivity.EXTRA_DEVICE_ID, peer.deviceId),
+                    )
+                }
+                actions.addView(ring)
+            }
             val unpair = Button(this)
             unpair.text = "Unpair ${peer.name}"
             unpair.setOnClickListener { unpair(peer) }

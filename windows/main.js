@@ -22,6 +22,7 @@ const {
   sessionAllowsClipboard,
   sessionHasView,
   sessionIsDataOnly,
+  sessionIsRing,
   ACTION_VIEW,
 } = require("../protocol");
 const { startSignaling } = require("../signaling/server");
@@ -31,6 +32,7 @@ const { SignalClient } = require("./src/signal-client");
 const { InputController } = require("./src/input-controller");
 const { createHostInput } = require("./src/host-input");
 const { ShareSession } = require("./src/share-session");
+const { ICE_FAIL_MESSAGE, iceServersFromConfig, DEFAULT_STUN_URLS } = require("../protocol");
 
 let mainWindow = null;
 let signaling = null;
@@ -53,6 +55,7 @@ const inputController = new InputController({
 });
 const shareSession = new ShareSession();
 let shareFolder = "";
+let iceConfig = { stun: DEFAULT_STUN_URLS.slice(), turn: null, iceServers: DEFAULT_STUN_URLS.map((url) => ({ urls: url })), failMessage: ICE_FAIL_MESSAGE };
 
 function log(line) {
   const stamp = new Date().toLocaleTimeString();
@@ -119,6 +122,7 @@ function snapshot() {
           files: Boolean(pendingViewer.files),
           clipboard: Boolean(pendingViewer.clipboard),
           view: pendingViewer.view !== false,
+          ring: Boolean(pendingViewer.ring),
         }
       : null,
     activeViewer: activeViewer
@@ -129,12 +133,24 @@ function snapshot() {
           files: Boolean(activeViewer.files),
           clipboard: Boolean(activeViewer.clipboard),
           view: activeViewer.view !== false,
+          ring: Boolean(activeViewer.ring),
         }
       : null,
     shareFolder,
     pendingClipboard: shareSession.pendingClipboard(),
+    iceServers: iceConfig.iceServers,
+    iceStatus: iceStatusText(),
+    iceFailMessage: ICE_FAIL_MESSAGE,
     log: logLines,
   };
+}
+
+function iceStatusText() {
+  const stun = (iceConfig.stun || []).join(", ") || "STUN unset";
+  if (iceConfig.turn && iceConfig.turn.urls) {
+    return `STUN ${stun}; owner TURN with time-limited credentials`;
+  }
+  return `STUN ${stun}; TURN off`;
 }
 
 function pushState() {
@@ -173,13 +189,32 @@ async function boot() {
     dataDir,
     port: Number(process.env.FINEDESK_PORT || DEFAULT_PORT),
     host: "0.0.0.0",
+    turn: process.env.FINEDESK_TURN !== "0",
   });
   client = new SignalClient(identity);
   client.onMessage(onSignal);
+  client.onStatus((status) => {
+    if (status === "dropped") {
+      log("Signaling dropped. The current session stopped. Control is not restored on reconnect.");
+      endSession("signaling_dropped", false);
+    }
+    if (status === "reconnecting") {
+      log("Reconnecting to private TLS signaling. Start a new session after it returns.");
+    }
+    if (status === "reconnected") {
+      log("Signaling reconnected. A new session still needs Allow. Input was not restored.");
+    }
+    pushState();
+  });
   const localUrl = `wss://127.0.0.1:${signaling.port}/signal`;
   await client.connect(localUrl, signaling.pin);
   log(`Signaling listening on port ${signaling.port}`);
   log(`Certificate pin ${signaling.pin}`);
+  if (signaling.turnEnabled) {
+    log(`Owner TURN listening on UDP ${signaling.turnPort}`);
+  } else {
+    log("TURN is off. STUN is still used for NAT traversal.");
+  }
   pushState();
 }
 
@@ -195,7 +230,19 @@ function peerName(deviceId) {
 }
 
 function onSignal(message) {
-  if (message.type === "hello_ok" || message.type === "invite_registered" || message.type === "pong") {
+  if (message.type === "hello_ok" || message.type === "ice_config") {
+    if (message.body && message.body.ice) {
+      iceConfig = message.body.ice;
+    } else if (message.type === "ice_config" && message.body) {
+      iceConfig = message.body;
+    }
+    if (iceConfig && iceConfig.iceServers) {
+      iceConfig.iceServers = iceServersFromConfig(iceConfig);
+    }
+    pushState();
+    return;
+  }
+  if (message.type === "invite_registered" || message.type === "pong") {
     return;
   }
   if (message.from && message.from !== "signaling") {
@@ -383,6 +430,15 @@ function handleSessionRequest(message) {
     });
     return;
   }
+  if (sessionIsRing(actions)) {
+    client.send({
+      type: "session_end",
+      to: message.from,
+      body: { sessionId: message.body.sessionId, reason: "ring_not_available" },
+    });
+    log("Refused a ring request. This PC cannot be rung.");
+    return;
+  }
   pendingSession = {
     sessionId: message.body.sessionId,
     deviceId: message.from,
@@ -414,7 +470,11 @@ function handleSessionConsent(message) {
     return;
   }
   if (message.body.decision === "deny") {
-    log(`${pendingViewer.name} denied the session. No capture or transfer started.`);
+    log(
+      pendingViewer.ring
+        ? `${pendingViewer.name} denied the ring. No session started.`
+        : `${pendingViewer.name} denied the session. No capture or transfer started.`
+    );
     pendingViewer = null;
     emit({ type: "viewer-stop" });
     pushState();
@@ -425,6 +485,11 @@ function handleSessionConsent(message) {
   }
   activeViewer = { ...pendingViewer, answerSet: false };
   pendingViewer = null;
+  if (activeViewer.ring) {
+    log(`${activeViewer.name} allowed the ring.`);
+    pushState();
+    return;
+  }
   if (sessionAllowsFiles(activeViewer.actions) || sessionAllowsClipboard(activeViewer.actions)) {
     shareSession.start({ folder: shareFolder, actions: activeViewer.actions });
   }
@@ -448,6 +513,11 @@ function handleSessionConsent(message) {
 
 function handleSessionAnswer(message) {
   if (!activeViewer || activeViewer.sessionId !== message.body.sessionId || activeViewer.deviceId !== message.from) {
+    return;
+  }
+  if (activeViewer.ring) {
+    log("Ignored a screen answer during a ring session.");
+    endViewer("unexpected_media", true);
     return;
   }
   const peer = store.loadTrust().peers.find((item) => item.deviceId === activeViewer.deviceId);
@@ -693,7 +763,7 @@ ipcMain.handle("session:deny", () => {
 });
 
 ipcMain.handle("session:stop", () => {
-  log("Stopped the screen session on this PC.");
+  log("Stopped the session on this PC.");
   endSession(activeViewer || pendingViewer ? "viewer_stop" : "host_stop", true);
 });
 
@@ -720,6 +790,7 @@ ipcMain.handle("session:view-phone", (_event, payload) => {
     files: false,
     clipboard: false,
     view: true,
+    ring: false,
     actions,
   };
   client.send({
@@ -761,6 +832,7 @@ ipcMain.handle("session:share", (_event, payload) => {
     files,
     clipboard: clip,
     view: false,
+    ring: false,
     actions,
   };
   client.send({
@@ -769,6 +841,43 @@ ipcMain.handle("session:share", (_event, payload) => {
     body: { sessionId, actions },
   });
   log(`Asked ${peer.name} to allow ${describeActions(actions)}.`);
+  pushState();
+});
+
+ipcMain.handle("session:ring-phone", (_event, payload) => {
+  const deviceId = payload && payload.deviceId;
+  const peer = store.loadTrust().peers.find((item) => item.deviceId === deviceId);
+  if (!peer) {
+    throw new Error("Pair a phone before ringing it.");
+  }
+  if (peer.platform && peer.platform !== "android") {
+    throw new Error("Ring is only available for a paired phone or tablet.");
+  }
+  if (currentPeerSession()) {
+    throw new Error("Stop the current session first.");
+  }
+  const actions = ["ring"];
+  if (!sessionIsRing(actions)) {
+    throw new Error("That ring request is not allowed.");
+  }
+  const sessionId = randomId();
+  pendingViewer = {
+    sessionId,
+    deviceId: peer.deviceId,
+    name: peer.name,
+    control: false,
+    files: false,
+    clipboard: false,
+    view: false,
+    ring: true,
+    actions,
+  };
+  client.send({
+    type: "session_request",
+    to: peer.deviceId,
+    body: { sessionId, actions },
+  });
+  log(`Asked ${peer.name} to ring.`);
   pushState();
 });
 

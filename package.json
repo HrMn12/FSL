@@ -7,8 +7,10 @@
   "scripts": {
     "signaling": "node signaling/server.js",
     "windows": "npm start --prefix windows",
-    "test": "node --test tools/test-protocol.js tools/test-signaling.js tools/test-input-policy.js tools/test-input.js tools/test-files-clipboard.js",
-    "test:media": "node tools/test-webrtc-loopback.js"
+    "test": "node --test --test-force-exit tools/test-protocol.js tools/test-signaling.js tools/test-input-policy.js tools/test-input.js tools/test-files-clipboard.js tools/test-ice-turn.js tools/test-reconnect.js tools/test-store.js",
+    "test:media": "node tools/test-webrtc-loopback.js",
+    "sign:android": "bash tools/sign-personal.sh",
+    "pack:windows": "node tools/pack-windows.js"
   },
   "dependencies": {
     "ws": "^8.18.3"

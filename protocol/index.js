@@ -4,13 +4,15 @@ const crypto = require("crypto");
 const input = require("./input");
 const files = require("./files");
 const clipboard = require("./clipboard");
+const ice = require("./ice");
 
 const PROTOCOL_VERSION = 1;
 const PROTOCOL_NAME = "finedesk/1";
 const DEFAULT_PORT = 47831;
 const PAIR_INFO = "finedesk-pair-v1";
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const SESSION_ACTIONS = Object.freeze(["view_screen", "control", "control_input", "files", "clipboard"]);
+const SESSION_ACTIONS = Object.freeze(["view_screen", "control", "control_input", "files", "clipboard", "ring"]);
+const ACTION_RING = "ring";
 
 function canonical(value) {
   if (value === null || typeof value !== "object") {
@@ -211,6 +213,9 @@ function normalizeSessionActions(actions) {
     }
     unique.push(action);
   }
+  if (unique.includes(ACTION_RING)) {
+    return unique.length === 1 ? unique : null;
+  }
   if ((unique.includes("control") || unique.includes("control_input")) && !unique.includes("view_screen")) {
     return null;
   }
@@ -218,6 +223,11 @@ function normalizeSessionActions(actions) {
     return null;
   }
   return unique;
+}
+
+function sessionIsRing(actions) {
+  const normalized = normalizeSessionActions(actions);
+  return Boolean(normalized && normalized.length === 1 && normalized[0] === ACTION_RING);
 }
 
 function sessionHasControl(actions) {
@@ -243,7 +253,7 @@ function sessionAllowsClipboard(actions) {
 
 function sessionIsDataOnly(actions) {
   const normalized = normalizeSessionActions(actions);
-  return Boolean(normalized && !normalized.includes(input.ACTION_VIEW));
+  return Boolean(normalized && !normalized.includes(input.ACTION_VIEW) && !normalized.includes(ACTION_RING));
 }
 
 module.exports = {
@@ -253,6 +263,7 @@ module.exports = {
   PAIR_INFO,
   CODE_ALPHABET,
   SESSION_ACTIONS,
+  ACTION_RING,
   canonical,
   sha256Hex,
   generateIdentity,
@@ -274,6 +285,7 @@ module.exports = {
   inviteUri,
   parseInviteUri,
   normalizeSessionActions,
+  sessionIsRing,
   sessionHasControl,
   sessionAllowsControl,
   sessionHasView,
@@ -296,4 +308,12 @@ module.exports = {
   validateFilesMessage: files.validateFilesMessage,
   validateClipboardMessage: clipboard.validateClipboardMessage,
   sanitizeRelPath: files.sanitizeRelPath,
+  DEFAULT_STUN_URLS: ice.DEFAULT_STUN_URLS,
+  DEFAULT_TURN_TTL_SEC: ice.DEFAULT_TURN_TTL_SEC,
+  ICE_FAIL_MESSAGE: ice.ICE_FAIL_MESSAGE,
+  mintTurnCredential: ice.mintTurnCredential,
+  verifyTurnCredential: ice.verifyTurnCredential,
+  iceServersFromConfig: ice.iceServersFromConfig,
+  publicIceConfig: ice.publicIceConfig,
+  parseUrlList: ice.parseUrlList,
 };
