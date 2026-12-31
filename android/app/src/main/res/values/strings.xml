@@ -2,7 +2,14 @@
 <resources>
     <string name="app_name">FineDesk</string>
     <string name="pair_phone">Pair with a PC</string>
-    <string name="view_screen">View PC screen</string>
+    <string name="view_screen">View and control PC</string>
     <string name="unpair">Unpair</string>
     <string name="stop">Stop</string>
+    <string name="control_hint">Tap to click, drag to move, hold for right-click, two fingers to scroll. Typing stays blocked on the lock screen, UAC, and password fields.</string>
+    <string name="key_esc">Esc</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_backspace">Bksp</string>
+    <string name="key_enter">Enter</string>
+    <string name="type_on_pc">Type on the PC</string>
+    <string name="send_text">Send</string>
 </resources>

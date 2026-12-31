@@ -1,6 +1,6 @@
 # FineDesk security notes
 
-These rules apply to the first runnable slice and stay in force as later features land.
+These rules apply to the current build and stay in force as later features land.
 
 ## TLS and private signaling
 
@@ -14,12 +14,14 @@ A new peer joins only with a current invitation, the pairing PIN, and fingerprin
 
 ## Consent
 
-The Windows PC asks before any screen capture starts. Allow begins capture for that session. Deny starts no capture. Stop on either device ends capture and the peer connection. A new session asks again.
+The Windows PC asks before any screen capture or remote input starts. Allow begins only the requested actions for that session. Deny starts no capture and no input. Stop on either device ends capture, the input channel, and the peer connection. A new session asks again.
 
 ## Unlock and credentials
 
-This slice does not inject mouse, keyboard, or credentials. A locked PC stays locked. FineDesk does not unlock a device or fill a PIN, password, pattern, or one-time code.
+Remote mouse and keyboard work only during an allowed control session. FineDesk does not unlock a device or fill a PIN, password, pattern, or one-time code.
+
+On Windows, the input helper refuses injection when the lock screen or another secure desktop is active, including UAC. Keyboard and text events are dropped while a password field or Windows credential UI has focus. The person at the PC unlocks it and types credentials locally.
 
 ## Local secrets
 
-Identity private keys and the trust store stay on the device. Logs omit PINs, private keys, SDP secrets, and pairing proofs.
+Identity private keys and the trust store stay on the device. Logs omit PINs, private keys, SDP secrets, pairing proofs, and typed remote text.
