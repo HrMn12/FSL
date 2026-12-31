@@ -443,7 +443,7 @@ function startSignaling(options = {}) {
           client.ws,
           client.deviceId,
           "unsupported_action",
-          "This FineDesk build allows view_screen, with optional control or control_input."
+          "This FineDesk build allows view_screen, files, or clipboard, with optional control or control_input."
         );
         return;
       }
@@ -480,7 +480,7 @@ function startSignaling(options = {}) {
     }
 
     if ((message.type === "session_offer" || message.type === "session_answer" || message.type === "ice") && !session.allowed) {
-      reject(client.ws, client.deviceId, "consent_required", "Screen setup waits for Allow on the host.");
+      reject(client.ws, client.deviceId, "consent_required", "Session setup waits for Allow on the host.");
       return;
     }
 

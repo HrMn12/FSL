@@ -49,6 +49,13 @@
             android:exported="false"
             android:launchMode="singleTop" />
         <activity
+            android:name=".FilesActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ClipboardFocusActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+        <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:screenOrientation="portrait"
             android:stateNotNeeded="true"
@@ -61,6 +68,10 @@
             android:name=".CaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+        <service
+            android:name=".DataSessionService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name=".FineDeskAccessibilityService"
             android:exported="true"

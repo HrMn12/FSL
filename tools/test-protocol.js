@@ -84,8 +84,12 @@ describe("FineDesk protocol", () => {
     assert.equal(protocol.sessionAllowsControl(["view_screen", "control"]), false);
     assert.equal(protocol.sessionHasControl(["view_screen"]), false);
     assert.equal(protocol.normalizeSessionActions(["control"]), null);
-    assert.equal(protocol.normalizeSessionActions(["view_screen", "files"]), null);
+    assert.deepEqual(protocol.normalizeSessionActions(["files"]), ["files"]);
+    assert.deepEqual(protocol.normalizeSessionActions(["clipboard"]), ["clipboard"]);
+    assert.deepEqual(protocol.normalizeSessionActions(["files", "clipboard"]), ["files", "clipboard"]);
+    assert.deepEqual(protocol.normalizeSessionActions(["view_screen", "files"]), ["view_screen", "files"]);
     assert.equal(protocol.normalizeSessionActions(["unlock"]), null);
+    assert.equal(protocol.normalizeSessionActions(["ring"]), null);
     assert.equal(protocol.normalizeSessionActions([]), null);
   });
 });

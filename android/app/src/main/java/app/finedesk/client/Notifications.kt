@@ -13,6 +13,8 @@ object Notifications {
     const val CAPTURE_CHANNEL = "finedesk_capture"
     const val SIGNAL_ID = 41
     const val CAPTURE_ID = 42
+    const val DATA_CHANNEL = "finedesk_data"
+    const val DATA_ID = 43
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -21,6 +23,9 @@ object Notifications {
         )
         manager.createNotificationChannel(
             NotificationChannel(CAPTURE_CHANNEL, "FineDesk screen share", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(DATA_CHANNEL, "FineDesk files and clipboard", NotificationManager.IMPORTANCE_DEFAULT),
         )
     }
 
@@ -65,6 +70,30 @@ object Notifications {
         return Notification.Builder(context, CAPTURE_CHANNEL)
             .setContentTitle("FineDesk is sharing this screen")
             .setContentText("$peerName can see this phone until you Stop.")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .build()
+    }
+
+    fun dataSession(context: Context, peerName: String): Notification {
+        ensureChannels(context)
+        val open = PendingIntent.getActivity(
+            context,
+            5,
+            Intent(context, HostSessionActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getBroadcast(
+            context,
+            6,
+            Intent(SessionStopReceiver.ACTION).setPackage(context.packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(context, DATA_CHANNEL)
+            .setContentTitle("FineDesk files or clipboard")
+            .setContentText("$peerName can use files or clipboard until you Stop.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(open)
             .setOngoing(true)

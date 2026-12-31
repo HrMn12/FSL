@@ -2,13 +2,15 @@
 
 const crypto = require("crypto");
 const input = require("./input");
+const files = require("./files");
+const clipboard = require("./clipboard");
 
 const PROTOCOL_VERSION = 1;
 const PROTOCOL_NAME = "finedesk/1";
 const DEFAULT_PORT = 47831;
 const PAIR_INFO = "finedesk-pair-v1";
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const SESSION_ACTIONS = Object.freeze(["view_screen", "control", "control_input"]);
+const SESSION_ACTIONS = Object.freeze(["view_screen", "control", "control_input", "files", "clipboard"]);
 
 function canonical(value) {
   if (value === null || typeof value !== "object") {
@@ -209,7 +211,10 @@ function normalizeSessionActions(actions) {
     }
     unique.push(action);
   }
-  if (!unique.includes("view_screen")) {
+  if ((unique.includes("control") || unique.includes("control_input")) && !unique.includes("view_screen")) {
+    return null;
+  }
+  if (!unique.includes("view_screen") && !unique.includes("files") && !unique.includes("clipboard")) {
     return null;
   }
   return unique;
@@ -222,6 +227,23 @@ function sessionHasControl(actions) {
 
 function sessionAllowsControl(actions) {
   return Array.isArray(actions) && actions.includes(input.ACTION_CONTROL);
+}
+
+function sessionHasView(actions) {
+  return Array.isArray(actions) && actions.includes(input.ACTION_VIEW);
+}
+
+function sessionAllowsFiles(actions) {
+  return Array.isArray(actions) && actions.includes(files.ACTION_FILES);
+}
+
+function sessionAllowsClipboard(actions) {
+  return Array.isArray(actions) && actions.includes(clipboard.ACTION_CLIPBOARD);
+}
+
+function sessionIsDataOnly(actions) {
+  const normalized = normalizeSessionActions(actions);
+  return Boolean(normalized && !normalized.includes(input.ACTION_VIEW));
 }
 
 module.exports = {
@@ -254,10 +276,24 @@ module.exports = {
   normalizeSessionActions,
   sessionHasControl,
   sessionAllowsControl,
+  sessionHasView,
+  sessionAllowsFiles,
+  sessionAllowsClipboard,
+  sessionIsDataOnly,
   b64,
   fromB64,
   INPUT_CHANNEL: input.INPUT_CHANNEL,
   ACTION_VIEW: input.ACTION_VIEW,
   ACTION_CONTROL: input.ACTION_CONTROL,
   validateInputEvent: input.validateInputEvent,
+  FILES_CHANNEL: files.FILES_CHANNEL,
+  ACTION_FILES: files.ACTION_FILES,
+  CLIPBOARD_CHANNEL: clipboard.CLIPBOARD_CHANNEL,
+  ACTION_CLIPBOARD: clipboard.ACTION_CLIPBOARD,
+  FileVault: files.FileVault,
+  FileEngine: files.FileEngine,
+  ClipboardEngine: clipboard.ClipboardEngine,
+  validateFilesMessage: files.validateFilesMessage,
+  validateClipboardMessage: clipboard.validateClipboardMessage,
+  sanitizeRelPath: files.sanitizeRelPath,
 };

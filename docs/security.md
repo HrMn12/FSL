@@ -14,7 +14,9 @@ A new peer joins only with a current invitation, the pairing PIN, and fingerprin
 
 ## Consent
 
-The device that will be captured asks before any screen session starts. Allow begins only the requested actions for that session. Deny starts no capture and no input. Stop on either device ends capture, input, and the peer connection. A new session asks again.
+The device that will be captured, browsed, written, or asked for clipboard text asks before any session starts. Allow begins only the requested actions for that session. Deny starts no capture, no input, no file transfer, and no clipboard copy. Stop on either device ends capture, input, data channels, and the peer connection. A new session asks again.
+
+Files stay inside the folder the owner chose on that device. Incoming files are written only into that folder. Clipboard text from another device is held until the owner chooses Paste. On Android, Copy and Paste use a focused FineDesk screen when the platform requires focus.
 
 On Android, screen capture also shows the system MediaProjection prompt every session. Remembering a paired device never skips that prompt.
 
@@ -28,4 +30,4 @@ Remote mouse and keyboard work on the Windows PC only during an allowed control 
 
 ## Local secrets
 
-Identity private keys and the trust store stay on the device. Logs omit PINs, private keys, SDP secrets, pairing proofs, and typed remote text.
+Identity private keys and the trust store stay on the device. Logs omit PINs, private keys, SDP secrets, pairing proofs, typed remote text, file contents, and clipboard text.

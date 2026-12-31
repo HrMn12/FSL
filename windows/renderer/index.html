@@ -13,7 +13,7 @@
         <span class="mark">FD</span>
         <div>
           <h1>FineDesk</h1>
-          <p>Private screen view and control for your own devices</p>
+          <p>Private screen, files, and clipboard for your own devices</p>
         </div>
       </div>
       <div id="conn" class="pill">Starting signaling…</div>
@@ -28,7 +28,11 @@
           <div><dt>Fingerprint</dt><dd id="fingerprint" class="mono">—</dd></div>
           <div><dt>Signaling</dt><dd id="signal-url" class="mono">—</dd></div>
           <div><dt>Certificate pin</dt><dd id="cert-pin" class="mono">—</dd></div>
+          <div><dt>Files folder</dt><dd id="share-folder" class="mono">—</dd></div>
         </dl>
+        <div class="row">
+          <button id="choose-folder">Choose folder</button>
+        </div>
       </section>
 
       <section class="card">
@@ -83,6 +87,38 @@
       </div>
     </div>
 
+    <div id="share-panel" class="share-panel hidden">
+      <div class="viewer-top">
+        <div>
+          <strong id="share-title">Files and clipboard</strong>
+          <p id="share-status" class="hint">Waiting for Allow…</p>
+        </div>
+        <button id="share-stop">Stop</button>
+      </div>
+      <div class="share-body">
+        <section id="files-pane" class="share-col">
+          <h2>Remote folder</h2>
+          <p id="remote-path" class="mono">/</p>
+          <div class="row">
+            <button id="remote-up" class="ghost">Up</button>
+            <button id="remote-refresh" class="ghost">Refresh</button>
+          </div>
+          <ul id="remote-files" class="file-list"></ul>
+          <h2>This PC folder</h2>
+          <ul id="local-files" class="file-list"></ul>
+        </section>
+        <section id="clipboard-pane" class="share-col">
+          <h2>Clipboard</h2>
+          <p class="hint">Copy sends this PC clipboard. Paste writes incoming text only after you choose Paste.</p>
+          <div class="row">
+            <button id="clip-copy">Copy</button>
+            <button id="clip-paste" class="ghost">Paste</button>
+          </div>
+          <p id="clip-pending" class="hint">No incoming clipboard text.</p>
+        </section>
+      </div>
+    </div>
+
     <div id="phone-viewer" class="phone-viewer hidden">
       <div class="viewer-top">
         <div>
@@ -105,6 +141,7 @@
       <button id="session-stop">Stop</button>
     </div>
 
+    <script src="share.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

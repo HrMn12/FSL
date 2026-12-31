@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="View and control a paired PC, phone, or tablet after PIN pairing and Allow."
+            android:text="View and control a paired PC, phone, or tablet after PIN pairing and Allow. Files and clipboard also need Allow."
             android:textColor="#93A0B3" />
 
         <TextView
@@ -73,6 +73,19 @@
             android:layout_height="wrap_content"
             android:text="@string/view_screen"
             android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/folderText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="#93A0B3" />
+
+        <Button
+            android:id="@+id/folderButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Choose folder" />
 
         <Button
             android:id="@+id/inputButton"
