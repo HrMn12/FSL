@@ -1,8 +1,8 @@
 # FineDesk
 
-FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, and phone-to-phone or phone-to-tablet view and control.
+FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, phone-to-phone or phone-to-tablet view and control, and ring-the-phone.
 
-This build does not include files, clipboard, or ring.
+This build does not include files or clipboard.
 
 ## What you need
 
@@ -89,6 +89,16 @@ If the phone is locked, the other device may see the lock screen. Unlock, PIN, p
 5. Control also needs FineDesk input turned on on the device being controlled.
 
 A tablet uses the same steps as a phone.
+
+## Ring the phone
+
+1. Pair the phone or tablet with a PC, or with another phone or tablet.
+2. On the requesting device, choose **Ring phone** or **Ring** for that Android device.
+3. On the phone, choose **Allow** or **Deny**. Deny starts no ring and no hidden session.
+4. After Allow, the phone shows a loud ring screen and plays a local alarm sound.
+5. Choose **Stop** on the phone, press a volume key, or choose **Stop** on the requesting device.
+
+Ring is not offered toward the PC. A ring Allow does not start screen capture.
 
 ## Protocol and security
 

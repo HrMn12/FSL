@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("finedesk", {
   denySession: () => ipcRenderer.invoke("session:deny"),
   stopSession: () => ipcRenderer.invoke("session:stop"),
   viewPhone: (payload) => ipcRenderer.invoke("session:view-phone", payload),
+  ringPhone: (payload) => ipcRenderer.invoke("session:ring-phone", payload),
   sendOfferReady: () => ipcRenderer.invoke("session:viewer-ready"),
   sendAnswer: (payload) => ipcRenderer.invoke("rtc:answer", payload),
   sendOffer: (payload) => ipcRenderer.invoke("rtc:offer", payload),

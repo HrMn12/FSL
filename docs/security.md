@@ -14,7 +14,9 @@ A new peer joins only with a current invitation, the pairing PIN, and fingerprin
 
 ## Consent
 
-The device that will be captured asks before any screen session starts. Allow begins only the requested actions for that session. Deny starts no capture and no input. Stop on either device ends capture, input, and the peer connection. A new session asks again.
+The device that will be captured or rung asks before any screen or ring session starts. Allow begins only the requested actions for that session. Deny starts no capture, no input, and no ring. A decline is final for that request: it does not leave a hidden session, and a later screen offer on the denied session is refused. Stop on either device ends capture, input, ring, and the peer connection. A new session asks again.
+
+A ring plays only on the phone after Allow. The phone shows a loud local ring screen with Stop. A volume key also stops the ring. The requesting device cannot silence a decline into a hidden session, and a ring Allow does not open screen, input, file, or clipboard channels.
 
 On Android, screen capture also shows the system MediaProjection prompt every session. Remembering a paired device never skips that prompt.
 

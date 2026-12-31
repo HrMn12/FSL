@@ -18,6 +18,7 @@ const {
   verifyEnvelope,
   normalizeSessionActions,
   sessionAllowsControl,
+  sessionIsRing,
   ACTION_VIEW,
 } = require("../protocol");
 const { startSignaling } = require("../signaling/server");
@@ -99,10 +100,20 @@ function snapshot() {
         }
       : null,
     pendingViewer: pendingViewer
-      ? { name: pendingViewer.name, sessionId: pendingViewer.sessionId, control: pendingViewer.control }
+      ? {
+          name: pendingViewer.name,
+          sessionId: pendingViewer.sessionId,
+          control: pendingViewer.control,
+          ring: Boolean(pendingViewer.ring),
+        }
       : null,
     activeViewer: activeViewer
-      ? { name: activeViewer.name, sessionId: activeViewer.sessionId, control: activeViewer.control }
+      ? {
+          name: activeViewer.name,
+          sessionId: activeViewer.sessionId,
+          control: activeViewer.control,
+          ring: Boolean(activeViewer.ring),
+        }
       : null,
     log: logLines,
   };
@@ -353,6 +364,15 @@ function handleSessionRequest(message) {
     });
     return;
   }
+  if (sessionIsRing(actions)) {
+    client.send({
+      type: "session_end",
+      to: message.from,
+      body: { sessionId: message.body.sessionId, reason: "ring_not_available" },
+    });
+    log("Refused a ring request. This PC cannot be rung.");
+    return;
+  }
   pendingSession = {
     sessionId: message.body.sessionId,
     deviceId: message.from,
@@ -372,7 +392,11 @@ function handleSessionConsent(message) {
     return;
   }
   if (message.body.decision === "deny") {
-    log(`${pendingViewer.name} denied the phone session.`);
+    log(
+      pendingViewer.ring
+        ? `${pendingViewer.name} denied the ring. No session started.`
+        : `${pendingViewer.name} denied the phone session.`
+    );
     pendingViewer = null;
     emit({ type: "viewer-stop" });
     pushState();
@@ -383,6 +407,11 @@ function handleSessionConsent(message) {
   }
   activeViewer = { ...pendingViewer, answerSet: false };
   pendingViewer = null;
+  if (activeViewer.ring) {
+    log(`${activeViewer.name} allowed the ring.`);
+    pushState();
+    return;
+  }
   log(`${activeViewer.name} allowed the phone session. Waiting for the Android capture prompt.`);
   emit({ type: "viewer-start", session: { name: activeViewer.name, control: activeViewer.control } });
   pushState();
@@ -390,6 +419,11 @@ function handleSessionConsent(message) {
 
 function handleSessionAnswer(message) {
   if (!activeViewer || activeViewer.sessionId !== message.body.sessionId || activeViewer.deviceId !== message.from) {
+    return;
+  }
+  if (activeViewer.ring) {
+    log("Ignored a screen answer during a ring session.");
+    endViewer("unexpected_media", true);
     return;
   }
   const peer = store.loadTrust().peers.find((item) => item.deviceId === activeViewer.deviceId);
@@ -616,7 +650,7 @@ ipcMain.handle("session:deny", () => {
 });
 
 ipcMain.handle("session:stop", () => {
-  log("Stopped the screen session on this PC.");
+  log("Stopped the session on this PC.");
   endSession(activeViewer || pendingViewer ? "viewer_stop" : "host_stop", true);
 });
 
@@ -647,6 +681,39 @@ ipcMain.handle("session:view-phone", (_event, payload) => {
     body: { sessionId, actions },
   });
   log(`Asked ${peer.name} to share the phone screen.`);
+  pushState();
+});
+
+ipcMain.handle("session:ring-phone", (_event, payload) => {
+  const deviceId = payload && payload.deviceId;
+  const peer = store.loadTrust().peers.find((item) => item.deviceId === deviceId);
+  if (!peer) {
+    throw new Error("Pair a phone before ringing it.");
+  }
+  if (peer.platform && peer.platform !== "android") {
+    throw new Error("Ring is only available for a paired phone or tablet.");
+  }
+  if (currentPeerSession()) {
+    throw new Error("Stop the current session first.");
+  }
+  const actions = ["ring"];
+  if (!sessionIsRing(actions)) {
+    throw new Error("That ring request is not allowed.");
+  }
+  const sessionId = randomId();
+  pendingViewer = {
+    sessionId,
+    deviceId: peer.deviceId,
+    name: peer.name,
+    control: false,
+    ring: true,
+  };
+  client.send({
+    type: "session_request",
+    to: peer.deviceId,
+    body: { sessionId, actions },
+  });
+  log(`Asked ${peer.name} to ring.`);
   pushState();
 });
 

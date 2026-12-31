@@ -97,6 +97,17 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
             control.text = "View and control ${peer.name}"
             control.setOnClickListener { startView(peer, true) }
             actions.addView(control)
+            if (peer.isAndroidHost) {
+                val ring = Button(this)
+                ring.text = "Ring ${peer.name}"
+                ring.setOnClickListener {
+                    startActivity(
+                        Intent(this, RingRequestActivity::class.java)
+                            .putExtra(RingRequestActivity.EXTRA_DEVICE_ID, peer.deviceId),
+                    )
+                }
+                actions.addView(ring)
+            }
             val unpair = Button(this)
             unpair.text = "Unpair ${peer.name}"
             unpair.setOnClickListener { unpair(peer) }
