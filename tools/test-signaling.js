@@ -1,0 +1,236 @@
+"use strict";
+
+const { describe, it, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const tls = require("tls");
+const { startSignaling } = require("../signaling/server");
+const { randomCode, randomId, pairProof, verifyPairProof } = require("../protocol");
+const { DeviceClient } = require("./device-client");
+const { connectPinned } = require("./tls-client");
+
+describe("FineDesk private signaling", () => {
+  let dataDir;
+  let server;
+  let url;
+
+  before(async () => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "finedesk-signal-"));
+    server = await startSignaling({ dataDir, port: 0, host: "127.0.0.1" });
+    url = `wss://127.0.0.1:${server.port}/signal`;
+  });
+
+  after(async () => {
+    if (server) {
+      await server.close();
+    }
+  });
+
+  it("refuses cleartext WebSocket signaling", async () => {
+    await assert.rejects(
+      () =>
+        new Promise((resolve, reject) => {
+          const socket = require("net").connect({ host: "127.0.0.1", port: server.port }, () => {
+            socket.write("GET /signal HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+          });
+          const timer = setTimeout(() => {
+            socket.destroy();
+            reject(new Error("cleartext rejected"));
+          }, 1500);
+          socket.on("data", (chunk) => {
+            const text = chunk.toString("utf8");
+            clearTimeout(timer);
+            socket.destroy();
+            if (text.includes("101")) {
+              resolve(text);
+            } else {
+              reject(new Error("cleartext rejected"));
+            }
+          });
+          socket.on("close", () => {
+            clearTimeout(timer);
+            reject(new Error("cleartext rejected"));
+          });
+          socket.on("error", (error) => {
+            clearTimeout(timer);
+            reject(error);
+          });
+        }),
+      /cleartext rejected|socket hang up|ECONNRESET|wrong version number/
+    );
+  });
+
+  it("fails closed on a TLS pin mismatch", async () => {
+    await assert.rejects(
+      () => connectPinned({ url, pin: "sha256:deadbeef" }),
+      (error) => error.code === "pin_mismatch"
+    );
+  });
+
+  it("pairs two devices with a PIN, then blocks a session until consent", async () => {
+    const host = new DeviceClient({ name: "Studio PC", platform: "windows" });
+    const viewer = new DeviceClient({ name: "Pixel", platform: "android" });
+    const hostHello = await host.connect(url, server.pin);
+    const viewerHello = await viewer.connect(url, server.pin);
+    assert.equal(hostHello.type, "hello_ok");
+    assert.equal(viewerHello.body.certPin, server.pin);
+
+    const inviteId = randomId();
+    const code = randomCode();
+    const pin = "135790";
+    host.send({
+      type: "invite_register",
+      body: { inviteId, code, expiresAt: Date.now() + 60_000 },
+    });
+    await host.wait((message) => message.type === "invite_registered");
+
+    viewer.send({ type: "invite_lookup", body: { code } });
+    const info = await viewer.wait((message) => message.type === "invite_info");
+    assert.equal(info.body.hostId, host.identity.deviceId);
+
+    viewer.send({
+      type: "pair_request",
+      to: host.identity.deviceId,
+      body: { inviteId, viewerName: viewer.name },
+    });
+    await host.wait((message) => message.type === "pair_request");
+
+    const hostProof = pairProof(pin, inviteId, "host", host.identity.publicKey, viewer.identity.publicKey);
+    const viewerProof = pairProof(pin, inviteId, "viewer", viewer.identity.publicKey, host.identity.publicKey);
+    host.send({ type: "pair_proof", to: viewer.identity.deviceId, body: { inviteId, role: "host", proof: hostProof } });
+    viewer.send({ type: "pair_proof", to: host.identity.deviceId, body: { inviteId, role: "viewer", proof: viewerProof } });
+    const viewerSeesHost = await viewer.wait((message) => message.type === "pair_proof");
+    const hostSeesViewer = await host.wait((message) => message.type === "pair_proof");
+    assert.equal(
+      verifyPairProof(pin, inviteId, "host", host.identity.publicKey, viewer.identity.publicKey, viewerSeesHost.body.proof),
+      true
+    );
+    assert.equal(
+      verifyPairProof(pin, inviteId, "viewer", viewer.identity.publicKey, host.identity.publicKey, hostSeesViewer.body.proof),
+      true
+    );
+
+    host.send({ type: "pair_confirm", to: viewer.identity.deviceId, body: { inviteId } });
+    viewer.send({ type: "pair_confirm", to: host.identity.deviceId, body: { inviteId } });
+    await host.wait((message) => message.type === "pair_complete");
+    await viewer.wait((message) => message.type === "pair_complete");
+
+    const sessionId = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId, actions: ["view_screen"] },
+    });
+    await host.wait((message) => message.type === "session_request");
+
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId, sdp: "v=0", sdpSig: "nope" },
+    });
+    const blocked = await viewer.wait((message) => message.type === "error");
+    assert.equal(blocked.body.code, "consent_required");
+
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId, decision: "deny" },
+    });
+    const denied = await viewer.wait((message) => message.type === "session_consent");
+    assert.equal(denied.body.decision, "deny");
+
+    const secondSession = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: secondSession, actions: ["view_screen"] },
+    });
+    await host.wait((message) => message.type === "session_request" && message.body.sessionId === secondSession);
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId: secondSession, decision: "allow" },
+    });
+    await viewer.wait((message) => message.type === "session_consent" && message.body.decision === "allow");
+    viewer.send({
+      type: "session_end",
+      to: host.identity.deviceId,
+      body: { sessionId: secondSession, reason: "viewer_stop" },
+    });
+    await host.wait((message) => message.type === "session_end");
+
+    host.send({ type: "unpair", to: viewer.identity.deviceId, body: { peerId: viewer.identity.deviceId } });
+    await host.wait((message) => message.type === "unpaired");
+    await viewer.wait((message) => message.type === "unpaired");
+
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: randomId(), actions: ["view_screen"] },
+    });
+    const afterUnpair = await viewer.wait((message) => message.type === "error");
+    assert.equal(afterUnpair.body.code, "not_paired");
+
+    host.close();
+    viewer.close();
+  });
+
+  it("rejects pairing when the PIN proof does not match", async () => {
+    const host = new DeviceClient({ name: "Desk PC", platform: "windows" });
+    const viewer = new DeviceClient({ name: "Phone", platform: "android" });
+    await host.connect(url, server.pin);
+    await viewer.connect(url, server.pin);
+    const inviteId = randomId();
+    const code = randomCode();
+    host.send({
+      type: "invite_register",
+      body: { inviteId, code, expiresAt: Date.now() + 60_000 },
+    });
+    await host.wait((message) => message.type === "invite_registered");
+    viewer.send({ type: "invite_lookup", body: { code } });
+    await viewer.wait((message) => message.type === "invite_info");
+    viewer.send({
+      type: "pair_request",
+      to: host.identity.deviceId,
+      body: { inviteId },
+    });
+    await host.wait((message) => message.type === "pair_request");
+    const badProof = pairProof("111111", inviteId, "viewer", viewer.identity.publicKey, host.identity.publicKey);
+    viewer.send({
+      type: "pair_proof",
+      to: host.identity.deviceId,
+      body: { inviteId, role: "viewer", proof: badProof },
+    });
+    const relayed = await host.wait((message) => message.type === "pair_proof");
+    assert.equal(
+      verifyPairProof("222222", inviteId, "viewer", viewer.identity.publicKey, host.identity.publicKey, relayed.body.proof),
+      false
+    );
+    host.send({ type: "pair_reject", to: viewer.identity.deviceId, body: { inviteId, reason: "pin_mismatch" } });
+    const rejected = await viewer.wait((message) => message.type === "pair_reject");
+    assert.equal(rejected.body.reason, "pin_mismatch");
+    host.close();
+    viewer.close();
+  });
+
+  it("serves health over TLS 1.2+", async () => {
+    const pin = await new Promise((resolve, reject) => {
+      const socket = tls.connect(
+        { host: "127.0.0.1", port: server.port, rejectUnauthorized: false, minVersion: "TLSv1.2" },
+        () => {
+          socket.write("GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+        }
+      );
+      let data = "";
+      socket.on("data", (chunk) => {
+        data += chunk.toString("utf8");
+      });
+      socket.on("end", () => resolve(data));
+      socket.on("error", reject);
+    });
+    assert.match(pin, /FineDesk/);
+    assert.match(pin, /finedesk\/1/);
+  });
+});

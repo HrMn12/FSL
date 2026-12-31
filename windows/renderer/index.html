@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FineDesk</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="mark">FD</span>
+        <div>
+          <h1>FineDesk</h1>
+          <p>Private screen view for your own devices</p>
+        </div>
+      </div>
+      <div id="conn" class="pill">Starting signaling…</div>
+    </header>
+
+    <main class="grid">
+      <section class="card">
+        <h2>This PC</h2>
+        <dl>
+          <div><dt>Name</dt><dd id="device-name">—</dd></div>
+          <div><dt>Device id</dt><dd id="device-id">—</dd></div>
+          <div><dt>Fingerprint</dt><dd id="fingerprint" class="mono">—</dd></div>
+          <div><dt>Signaling</dt><dd id="signal-url" class="mono">—</dd></div>
+          <div><dt>Certificate pin</dt><dd id="cert-pin" class="mono">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="card">
+        <h2>Pair a phone</h2>
+        <p class="hint">Choose a pairing PIN. The phone needs this PIN, then both devices confirm fingerprints.</p>
+        <label>Pairing PIN <input id="pin" maxlength="12" inputmode="numeric" placeholder="6 or more digits" /></label>
+        <div class="row">
+          <button id="create-invite">Create invitation</button>
+          <button id="cancel-invite" class="ghost" disabled>Cancel invitation</button>
+        </div>
+        <div id="invite-box" class="invite hidden">
+          <img id="qr" alt="FineDesk pairing QR code" />
+          <div>
+            <p>Short code</p>
+            <p id="short-code" class="code">------</p>
+            <p class="hint">Invitation expires in 10 minutes. The PIN is not inside the QR code.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Paired devices</h2>
+        <ul id="peers" class="peers"></ul>
+      </section>
+
+      <section class="card">
+        <h2>Session log</h2>
+        <ol id="log" class="log"></ol>
+      </section>
+    </main>
+
+    <div id="pair-modal" class="modal hidden">
+      <div class="dialog">
+        <h2>Confirm pairing</h2>
+        <p id="pair-copy"></p>
+        <p class="mono" id="pair-fingerprint"></p>
+        <div class="row">
+          <button id="pair-confirm">Confirm fingerprints</button>
+          <button id="pair-reject" class="ghost">Reject</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="consent-modal" class="modal hidden">
+      <div class="dialog">
+        <h2>Allow screen view?</h2>
+        <p id="consent-copy"></p>
+        <div class="row">
+          <button id="consent-allow">Allow</button>
+          <button id="consent-deny" class="ghost">Deny</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="banner" class="banner hidden">
+      <span id="banner-text">A paired phone is viewing this screen.</span>
+      <button id="session-stop">Stop</button>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
