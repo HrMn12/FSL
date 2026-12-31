@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FineDesk" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#10151C</item>
+        <item name="android:navigationBarColor">#10151C</item>
+        <item name="android:windowBackground">#10151C</item>
+        <item name="colorPrimary">#D8893A</item>
+        <item name="android:textColorPrimary">#E8EEF6</item>
+    </style>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FineDesk</string>
+    <string name="pair_phone">Pair with a PC</string>
+    <string name="view_screen">View PC screen</string>
+    <string name="unpair">Unpair</string>
+    <string name="stop">Stop</string>
+</resources>

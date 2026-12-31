@@ -1,0 +1,16 @@
+{
+  "name": "finedesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FineDesk personal remote screen view for Android and Windows",
+  "license": "MIT",
+  "scripts": {
+    "signaling": "node signaling/server.js",
+    "windows": "npm start --prefix windows",
+    "test": "node --test tools/test-protocol.js tools/test-signaling.js",
+    "test:media": "node tools/test-webrtc-loopback.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

@@ -1,0 +1,24 @@
+"use strict";
+
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("finedesk", {
+  getState: () => ipcRenderer.invoke("state:get"),
+  createInvite: (pin) => ipcRenderer.invoke("invite:create", pin),
+  cancelInvite: () => ipcRenderer.invoke("invite:cancel"),
+  confirmPair: () => ipcRenderer.invoke("pair:confirm"),
+  rejectPair: () => ipcRenderer.invoke("pair:reject"),
+  unpair: (deviceId) => ipcRenderer.invoke("pair:unpair", deviceId),
+  allowSession: () => ipcRenderer.invoke("session:allow"),
+  denySession: () => ipcRenderer.invoke("session:deny"),
+  stopSession: () => ipcRenderer.invoke("session:stop"),
+  sendOfferReady: () => ipcRenderer.invoke("session:viewer-ready"),
+  sendAnswer: (payload) => ipcRenderer.invoke("rtc:answer", payload),
+  sendIce: (payload) => ipcRenderer.invoke("rtc:ice", payload),
+  getDesktopSource: () => ipcRenderer.invoke("capture:source"),
+  onEvent: (handler) => {
+    const wrapped = (_event, payload) => handler(payload);
+    ipcRenderer.on("finedesk:event", wrapped);
+    return () => ipcRenderer.removeListener("finedesk:event", wrapped);
+  },
+});
