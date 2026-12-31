@@ -7,6 +7,7 @@ const PROTOCOL_NAME = "finedesk/1";
 const DEFAULT_PORT = 47831;
 const PAIR_INFO = "finedesk-pair-v1";
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const SESSION_ACTIONS = Object.freeze(["view_screen", "control"]);
 
 function canonical(value) {
   if (value === null || typeof value !== "object") {
@@ -196,12 +197,35 @@ function parseInviteUri(text) {
   return JSON.parse(json);
 }
 
+function normalizeSessionActions(actions) {
+  if (!Array.isArray(actions) || actions.length === 0) {
+    return null;
+  }
+  const unique = [];
+  for (const action of actions) {
+    if (typeof action !== "string" || !SESSION_ACTIONS.includes(action) || unique.includes(action)) {
+      return null;
+    }
+    unique.push(action);
+  }
+  if (!unique.includes("view_screen")) {
+    return null;
+  }
+  return unique;
+}
+
+function sessionHasControl(actions) {
+  const normalized = normalizeSessionActions(actions);
+  return Boolean(normalized && normalized.includes("control"));
+}
+
 module.exports = {
   PROTOCOL_VERSION,
   PROTOCOL_NAME,
   DEFAULT_PORT,
   PAIR_INFO,
   CODE_ALPHABET,
+  SESSION_ACTIONS,
   canonical,
   sha256Hex,
   generateIdentity,
@@ -222,6 +246,8 @@ module.exports = {
   randomId,
   inviteUri,
   parseInviteUri,
+  normalizeSessionActions,
+  sessionHasControl,
   b64,
   fromB64,
 };

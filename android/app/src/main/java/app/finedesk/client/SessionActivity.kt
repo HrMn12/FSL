@@ -45,7 +45,11 @@ class SessionActivity : AppCompatActivity(), SignalingClient.Listener {
             return
         }
         app.signaling.addListener(this)
-        app.signaling.connect(host!!.signalingUrl, host!!.certPin)
+        if (app.signaling.isConnectedTo(host!!.signalingUrl, host!!.certPin)) {
+            beginRequest()
+        } else {
+            app.signaling.connect(host!!.signalingUrl, host!!.certPin)
+        }
     }
 
     override fun onDestroy() {
@@ -59,6 +63,7 @@ class SessionActivity : AppCompatActivity(), SignalingClient.Listener {
 
     private fun beginRequest() {
         val peerHost = host ?: return
+        if (sessionId.isNotEmpty()) return
         sessionId = UUID.randomUUID().toString()
         val body = JSONObject()
             .put("sessionId", sessionId)

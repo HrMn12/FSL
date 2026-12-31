@@ -1,6 +1,6 @@
 # FineDesk security notes
 
-These rules apply to the first runnable slice and stay in force as later features land.
+These rules apply to the current FineDesk build and stay in force as later features land.
 
 ## TLS and private signaling
 
@@ -14,12 +14,18 @@ A new peer joins only with a current invitation, the pairing PIN, and fingerprin
 
 ## Consent
 
-The Windows PC asks before any screen capture starts. Allow begins capture for that session. Deny starts no capture. Stop on either device ends capture and the peer connection. A new session asks again.
+The device that will be captured asks before any screen session starts. Allow begins only the requested actions for that session. Deny starts no capture. Stop on either device ends capture, input, and the peer connection. A new session asks again.
+
+On Android, screen capture also shows the system MediaProjection prompt every session. Remembering a paired device never skips that prompt.
 
 ## Unlock and credentials
 
-This slice does not inject mouse, keyboard, or credentials. A locked PC stays locked. FineDesk does not unlock a device or fill a PIN, password, pattern, or one-time code.
+A locked phone or PC stays locked. FineDesk does not unlock a device, dismiss the keyguard, or fill a PIN, password, pattern, or one-time code.
+
+When a paired PC controls the phone, the accessibility service injects tap, swipe, and type only during an allowed control session. It ignores input while the keyguard is showing and ignores password or PIN fields. The accessibility description does not claim credential entry.
+
+This build does not inject mouse or keyboard into the Windows PC.
 
 ## Local secrets
 
-Identity private keys and the trust store stay on the device. Logs omit PINs, private keys, SDP secrets, and pairing proofs.
+Identity private keys and the trust store stay on the device. Logs omit PINs, private keys, SDP secrets, pairing proofs, and typed input.

@@ -16,6 +16,7 @@ const {
   verifySdp,
   signSdp,
   verifyEnvelope,
+  normalizeSessionActions,
 } = require("../protocol");
 const { startSignaling } = require("../signaling/server");
 const { listLanAddresses } = require("../signaling/certs");
@@ -31,6 +32,8 @@ let pendingPair = null;
 let pendingSession = null;
 let activeSession = null;
 let pendingOffer = null;
+let pendingViewer = null;
+let activeViewer = null;
 const iceQueue = [];
 const logLines = [];
 const online = new Set();
@@ -74,6 +77,12 @@ function snapshot() {
       ? { name: pendingSession.name, sessionId: pendingSession.sessionId }
       : null,
     activeSession: activeSession ? { name: activeSession.name, sessionId: activeSession.sessionId } : null,
+    pendingViewer: pendingViewer
+      ? { name: pendingViewer.name, sessionId: pendingViewer.sessionId, control: pendingViewer.control }
+      : null,
+    activeViewer: activeViewer
+      ? { name: activeViewer.name, sessionId: activeViewer.sessionId, control: activeViewer.control }
+      : null,
     log: logLines,
   };
 }
@@ -185,8 +194,14 @@ function onSignal(message) {
     case "session_request":
       handleSessionRequest(message);
       break;
+    case "session_consent":
+      handleSessionConsent(message);
+      break;
     case "session_offer":
       handleSessionOffer(message);
+      break;
+    case "session_answer":
+      handleSessionAnswer(message);
       break;
     case "ice":
       handleIce(message);
@@ -299,6 +314,14 @@ function handleSessionRequest(message) {
     });
     return;
   }
+  if (activeSession || pendingSession || activeViewer || pendingViewer) {
+    client.send({
+      type: "session_end",
+      to: message.from,
+      body: { sessionId: message.body.sessionId, reason: "busy" },
+    });
+    return;
+  }
   pendingSession = {
     sessionId: message.body.sessionId,
     deviceId: message.from,
@@ -306,6 +329,44 @@ function handleSessionRequest(message) {
   };
   log(`${pendingSession.name} asked to view this screen.`);
   pushState();
+}
+
+function handleSessionConsent(message) {
+  if (!pendingViewer || pendingViewer.sessionId !== message.body.sessionId || pendingViewer.deviceId !== message.from) {
+    return;
+  }
+  if (message.body.decision === "deny") {
+    log(`${pendingViewer.name} denied the phone session.`);
+    pendingViewer = null;
+    emit({ type: "viewer-stop" });
+    pushState();
+    return;
+  }
+  if (message.body.decision !== "allow") {
+    return;
+  }
+  activeViewer = { ...pendingViewer, answerSet: false };
+  pendingViewer = null;
+  log(`${activeViewer.name} allowed the phone session. Waiting for the Android capture prompt.`);
+  emit({ type: "viewer-start", session: { name: activeViewer.name, control: activeViewer.control } });
+  pushState();
+}
+
+function handleSessionAnswer(message) {
+  if (!activeViewer || activeViewer.sessionId !== message.body.sessionId || activeViewer.deviceId !== message.from) {
+    return;
+  }
+  const peer = store.loadTrust().peers.find((item) => item.deviceId === activeViewer.deviceId);
+  if (!peer || !verifySdp(peer.publicKey, message.body.sdp, message.body.sdpSig)) {
+    log("Rejected a phone answer with a bad SDP signature.");
+    endViewer("bad_sdp", true);
+    return;
+  }
+  activeViewer.answerSet = true;
+  emit({
+    type: "rtc-answer",
+    answer: { sdp: message.body.sdp, iceQueue: iceQueue.splice(0, iceQueue.length) },
+  });
 }
 
 function handleSessionOffer(message) {
@@ -328,6 +389,14 @@ function handleIce(message) {
     sdpMid: message.body.sdpMid,
     sdpMLineIndex: message.body.sdpMLineIndex,
   };
+  if (activeViewer && activeViewer.sessionId === message.body.sessionId) {
+    if (!activeViewer.answerSet) {
+      iceQueue.push(candidate);
+      return;
+    }
+    emit({ type: "rtc-ice", candidate });
+    return;
+  }
   if (!pendingOffer && !(activeSession && activeSession.answerSent)) {
     iceQueue.push(candidate);
     return;
@@ -335,7 +404,35 @@ function handleIce(message) {
   emit({ type: "rtc-ice", candidate });
 }
 
+function currentPeerSession() {
+  return activeSession || pendingSession || activeViewer || pendingViewer;
+}
+
+function endViewer(reason, notifyPeer) {
+  if (notifyPeer && (activeViewer || pendingViewer) && client) {
+    const session = activeViewer || pendingViewer;
+    try {
+      client.send({
+        type: "session_end",
+        to: session.deviceId,
+        body: { sessionId: session.sessionId, reason },
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+  pendingViewer = null;
+  activeViewer = null;
+  iceQueue.length = 0;
+  emit({ type: "viewer-stop" });
+  pushState();
+}
+
 function endSession(reason, notifyPeer) {
+  if (activeViewer || pendingViewer) {
+    endViewer(reason, notifyPeer);
+    return;
+  }
   if (notifyPeer && (activeSession || pendingSession) && client) {
     const session = activeSession || pendingSession;
     try {
@@ -460,7 +557,37 @@ ipcMain.handle("session:deny", () => {
 
 ipcMain.handle("session:stop", () => {
   log("Stopped the screen session on this PC.");
-  endSession("host_stop", true);
+  endSession(activeViewer || pendingViewer ? "viewer_stop" : "host_stop", true);
+});
+
+ipcMain.handle("session:view-phone", (_event, payload) => {
+  const deviceId = payload && payload.deviceId;
+  const control = Boolean(payload && payload.control);
+  const peer = store.loadTrust().peers.find((item) => item.deviceId === deviceId);
+  if (!peer) {
+    throw new Error("Pair a phone before viewing it.");
+  }
+  if (currentPeerSession()) {
+    throw new Error("Stop the current session first.");
+  }
+  const actions = control ? ["view_screen", "control"] : ["view_screen"];
+  if (!normalizeSessionActions(actions)) {
+    throw new Error("That phone session is not allowed.");
+  }
+  const sessionId = randomId();
+  pendingViewer = {
+    sessionId,
+    deviceId: peer.deviceId,
+    name: peer.name,
+    control,
+  };
+  client.send({
+    type: "session_request",
+    to: peer.deviceId,
+    body: { sessionId, actions },
+  });
+  log(`Asked ${peer.name} to share the phone screen.`);
+  pushState();
 });
 
 ipcMain.handle("capture:source", async () => {
@@ -488,15 +615,32 @@ ipcMain.handle("rtc:answer", (_event, payload) => {
   log("Sent the screen answer to the phone.");
 });
 
+ipcMain.handle("rtc:offer", (_event, payload) => {
+  if (!activeViewer) {
+    return;
+  }
+  client.send({
+    type: "session_offer",
+    to: activeViewer.deviceId,
+    body: {
+      sessionId: activeViewer.sessionId,
+      sdp: payload.sdp,
+      sdpSig: signSdp(identity, payload.sdp),
+    },
+  });
+  log("Sent a phone-view offer.");
+});
+
 ipcMain.handle("rtc:ice", (_event, payload) => {
-  if (!activeSession) {
+  const session = activeSession || activeViewer;
+  if (!session) {
     return;
   }
   client.send({
     type: "ice",
-    to: activeSession.deviceId,
+    to: session.deviceId,
     body: {
-      sessionId: activeSession.sessionId,
+      sessionId: session.sessionId,
       candidate: payload.candidate,
       sdpMid: payload.sdpMid,
       sdpMLineIndex: payload.sdpMLineIndex,

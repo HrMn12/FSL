@@ -197,6 +197,19 @@ object Protocol {
         return verify(publicKey, sha256(sdp.toByteArray(StandardCharsets.UTF_8)), signature)
     }
 
+    fun normalizeSessionActions(actions: org.json.JSONArray?): List<String>? {
+        if (actions == null || actions.length() == 0) return null
+        val unique = mutableListOf<String>()
+        for (index in 0 until actions.length()) {
+            val action = actions.optString(index)
+            if (action != "view_screen" && action != "control") return null
+            if (unique.contains(action)) return null
+            unique.add(action)
+        }
+        if (!unique.contains("view_screen")) return null
+        return unique
+    }
+
     fun parseInvite(text: String): JSONObject {
         val raw = text.trim()
         val prefix = "finedesk://invite/"

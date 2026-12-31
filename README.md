@@ -1,8 +1,8 @@
 # FineDesk
 
-FineDesk is a personal remote-access app for the owner's own Android phone and Windows PC. This repository currently contains the first runnable slice: private TLS signaling, PIN pairing, consent on the PC, and a live Windows screen on the phone.
+FineDesk is a personal remote-access app for the owner's own Android phone and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, a live Windows screen on the phone, and PC view or control of the phone.
 
-This slice does not include remote mouse or keyboard, phone-as-host capture, phone-to-phone sessions, files, clipboard, or ring.
+This build does not include phone-to-phone sessions, files, clipboard, ring, or remote mouse and keyboard on the Windows PC.
 
 ## What you need
 
@@ -34,7 +34,7 @@ npm run signaling
 
 Clients refuse cleartext `ws://` and fail closed if the certificate pin does not match.
 
-## Install the Android viewer
+## Install the Android app
 
 ```bat
 cd android
@@ -54,6 +54,8 @@ Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone. The ap
 
 Unpair on either device to drop the stored peer key.
 
+Keep FineDesk running on the phone after pairing so the PC can ask to view it. The ready notification can stay up until you Stop it.
+
 ## View the PC screen
 
 1. On the phone, choose **View PC screen**.
@@ -62,6 +64,17 @@ Unpair on either device to drop the stored peer key.
 4. Choose **Stop** on the phone or the PC to end the session.
 
 A new session asks for Allow again.
+
+## View or control the phone
+
+1. On the phone, turn on **FineDesk input** in Accessibility settings if the PC should tap, swipe, or type.
+2. On the PC, choose **View phone** or **View and control**.
+3. On the phone, choose **Allow** or **Deny**. Deny starts no capture.
+4. Android then asks to share the screen. That prompt appears every session.
+5. After Allow and the capture prompt, the PC shows the live phone screen.
+6. Choose **Stop** on the PC or the phone to end the session.
+
+If the phone is locked, the PC may see the lock screen. Unlock, PIN, password, and pattern stay on the phone. FineDesk does not enter them from the PC.
 
 ## Protocol and security
 

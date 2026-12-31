@@ -5,4 +5,6 @@
     <string name="view_screen">View PC screen</string>
     <string name="unpair">Unpair</string>
     <string name="stop">Stop</string>
+    <string name="enable_input">Turn on FineDesk input</string>
+    <string name="accessibility_description">During an allowed FineDesk session, a paired device can tap, swipe, and type on this phone. FineDesk does not unlock the lock screen, and it does not enter a PIN, password, or pattern.</string>
 </resources>

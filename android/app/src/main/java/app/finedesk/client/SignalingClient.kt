@@ -24,6 +24,9 @@ class SignalingClient(private val identity: DeviceIdentity) {
 
     private val listeners = CopyOnWriteArrayList<Listener>()
     private var socket: WebSocket? = null
+    private var connectedUrl: String = ""
+    @Volatile var connected: Boolean = false
+        private set
     var certPin: String = ""
         private set
 
@@ -35,12 +38,20 @@ class SignalingClient(private val identity: DeviceIdentity) {
         listeners.remove(listener)
     }
 
+    fun isConnectedTo(url: String, pin: String): Boolean {
+        return connected && socket != null && connectedUrl == url && certPin == pin
+    }
+
     fun connect(url: String, pin: String) {
+        if (isConnectedTo(url, pin)) {
+            return
+        }
         close()
         if (!url.startsWith("wss://")) {
             listeners.forEach { it.onFailure("FineDesk requires wss signaling.") }
             return
         }
+        connectedUrl = url
         certPin = pin
         val trust = PinTrustManager(pin)
         val ssl = SSLContext.getInstance("TLS")
@@ -60,6 +71,7 @@ class SignalingClient(private val identity: DeviceIdentity) {
                     .put("platform", "android")
                     .put("protocol", Protocol.NAME)
                 send("hello", null, body)
+                connected = true
                 listeners.forEach { it.onOpen() }
             }
 
@@ -69,6 +81,7 @@ class SignalingClient(private val identity: DeviceIdentity) {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                connected = false
                 listeners.forEach { it.onClosed(reason) }
             }
 
@@ -79,6 +92,7 @@ class SignalingClient(private val identity: DeviceIdentity) {
                 } else {
                     text
                 }
+                connected = false
                 listeners.forEach { it.onFailure(mapped) }
             }
         })
@@ -90,6 +104,8 @@ class SignalingClient(private val identity: DeviceIdentity) {
     }
 
     fun close() {
+        connected = false
+        connectedUrl = ""
         socket?.close(1000, "bye")
         socket = null
     }

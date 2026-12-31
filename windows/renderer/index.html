@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self'; script-src 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FineDesk</title>
     <link rel="stylesheet" href="styles.css" />
@@ -13,7 +13,7 @@
         <span class="mark">FD</span>
         <div>
           <h1>FineDesk</h1>
-          <p>Private screen view for your own devices</p>
+          <p>Private screen view and phone control for your own devices</p>
         </div>
       </div>
       <div id="conn" class="pill">Starting signaling…</div>
@@ -80,6 +80,23 @@
           <button id="consent-allow">Allow</button>
           <button id="consent-deny" class="ghost">Deny</button>
         </div>
+      </div>
+    </div>
+
+    <div id="phone-viewer" class="phone-viewer hidden">
+      <div class="viewer-top">
+        <div>
+          <strong id="viewer-title">Phone screen</strong>
+          <p id="viewer-status" class="hint">Waiting for the phone…</p>
+        </div>
+        <button id="viewer-stop">Stop</button>
+      </div>
+      <video id="phone-video" autoplay playsinline muted></video>
+      <div id="phone-keys" class="phone-keys hidden">
+        <button data-nav="Back" class="ghost">Back</button>
+        <button data-nav="Home" class="ghost">Home</button>
+        <button data-nav="Recents" class="ghost">Recents</button>
+        <p class="hint">Tap, drag, and type on the phone view. Lock-screen PIN, password, and pattern stay on the phone.</p>
       </div>
     </div>
 

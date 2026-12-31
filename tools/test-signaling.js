@@ -161,6 +161,58 @@ describe("FineDesk private signaling", () => {
     });
     await host.wait((message) => message.type === "session_end");
 
+    const reverseSession = randomId();
+    host.send({
+      type: "session_request",
+      to: viewer.identity.deviceId,
+      body: { sessionId: reverseSession, actions: ["view_screen", "control"] },
+    });
+    await viewer.wait((message) => message.type === "session_request" && message.body.sessionId === reverseSession);
+
+    host.send({
+      type: "session_offer",
+      to: viewer.identity.deviceId,
+      body: { sessionId: reverseSession, sdp: "v=0", sdpSig: "nope" },
+    });
+    const reverseBlocked = await host.wait((message) => message.type === "error" && message.body.code === "consent_required");
+    assert.equal(reverseBlocked.body.code, "consent_required");
+
+    viewer.send({
+      type: "session_consent",
+      to: host.identity.deviceId,
+      body: { sessionId: reverseSession, decision: "deny" },
+    });
+    const reverseDenied = await host.wait((message) => message.type === "session_consent" && message.body.sessionId === reverseSession);
+    assert.equal(reverseDenied.body.decision, "deny");
+
+    const reverseAllowed = randomId();
+    host.send({
+      type: "session_request",
+      to: viewer.identity.deviceId,
+      body: { sessionId: reverseAllowed, actions: ["view_screen", "control"] },
+    });
+    await viewer.wait((message) => message.type === "session_request" && message.body.sessionId === reverseAllowed);
+    viewer.send({
+      type: "session_consent",
+      to: host.identity.deviceId,
+      body: { sessionId: reverseAllowed, decision: "allow" },
+    });
+    await host.wait((message) => message.type === "session_consent" && message.body.sessionId === reverseAllowed);
+    host.send({
+      type: "session_end",
+      to: viewer.identity.deviceId,
+      body: { sessionId: reverseAllowed, reason: "viewer_stop" },
+    });
+    await viewer.wait((message) => message.type === "session_end" && message.body.sessionId === reverseAllowed);
+
+    host.send({
+      type: "session_request",
+      to: viewer.identity.deviceId,
+      body: { sessionId: randomId(), actions: ["view_screen", "files"] },
+    });
+    const unsupported = await host.wait((message) => message.type === "error" && message.body.code === "unsupported_action");
+    assert.equal(unsupported.body.code, "unsupported_action");
+
     host.send({ type: "unpair", to: viewer.identity.deviceId, body: { peerId: viewer.identity.deviceId } });
     await host.wait((message) => message.type === "unpaired");
     await viewer.wait((message) => message.type === "unpaired");

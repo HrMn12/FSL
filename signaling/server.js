@@ -11,6 +11,7 @@ const {
   deviceIdFromPublicKey,
   fingerprintFromPublicKey,
   verifyEnvelope,
+  normalizeSessionActions,
 } = require("../protocol");
 const { loadCertificate, listLanAddresses } = require("./certs");
 
@@ -433,15 +434,21 @@ function startSignaling(options = {}) {
     }
 
     if (message.type === "session_request") {
-      const actions = (message.body && message.body.actions) || [];
-      if (!Array.isArray(actions) || actions.length !== 1 || actions[0] !== "view_screen") {
-        reject(client.ws, client.deviceId, "unsupported_action", "This FineDesk slice allows view_screen only.");
+      const actions = normalizeSessionActions((message.body && message.body.actions) || []);
+      if (!actions) {
+        reject(
+          client.ws,
+          client.deviceId,
+          "unsupported_action",
+          "This FineDesk build allows view_screen, with optional control."
+        );
         return;
       }
       sessions.set(sessionId, {
         sessionId,
         viewerId: client.deviceId,
         hostId: peerId,
+        actions,
         allowed: false,
       });
     }
