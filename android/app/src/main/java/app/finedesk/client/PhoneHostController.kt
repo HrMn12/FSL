@@ -14,6 +14,7 @@ data class PendingHostSession(
     val peerName: String,
     val publicKey: String,
     val control: Boolean,
+    val ring: Boolean,
 )
 
 class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listener {
@@ -25,6 +26,8 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
     var controlAllowed: Boolean = false
         private set
     var captureReady: Boolean = false
+        private set
+    var ringActive: Boolean = false
         private set
     var activePeerName: String = ""
         private set
@@ -63,11 +66,17 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
         controlAllowed = request.control
         sessionActive = true
         captureReady = false
+        ringActive = request.ring
         app.signaling.send(
             "session_consent",
             request.peerId,
             JSONObject().put("sessionId", request.sessionId).put("decision", "allow"),
         )
+        if (request.ring) {
+            app.log("Allowed a ring from ${request.peerName}.")
+            RingService.start(app, request.peerName)
+            return
+        }
         app.log("Allowed ${request.peerName}. Showing the Android screen-share prompt.")
         app.startActivity(CapturePermissionActivity.intent(app))
     }
@@ -75,12 +84,18 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
     fun deny() {
         val request = pending ?: return
         pending = null
+        sessionActive = false
+        ringActive = false
+        captureReady = false
+        controlAllowed = false
         app.signaling.send(
             "session_consent",
             request.peerId,
             JSONObject().put("sessionId", request.sessionId).put("decision", "deny"),
         )
-        app.log("Denied a session from ${request.peerName}.")
+        app.log(if (request.ring) "Denied a ring from ${request.peerName}." else "Denied a session from ${request.peerName}.")
+        ConsentActivity.finishIfOpen()
+        RingActivity.finishIfOpen()
     }
 
     fun onCaptureGranted(resultCode: Int, data: Intent) {
@@ -136,10 +151,12 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
         val peerId = activePeerId
         val currentSession = sessionId
         val notify = sessionActive && peerId.isNotEmpty() && currentSession.isNotEmpty()
+        val wasRing = ringActive
         pending = null
         sessionActive = false
         controlAllowed = false
         captureReady = false
+        ringActive = false
         sessionId = ""
         activePeerId = ""
         activePublicKey = ""
@@ -150,6 +167,7 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             app.stopService(Intent(app, CaptureService::class.java))
         } catch (_: Exception) {
         }
+        RingService.stop(app)
         if (notify) {
             try {
                 app.signaling.send(
@@ -160,7 +178,9 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             } catch (_: Exception) {
             }
         }
-        app.log("Stopped sharing this phone.")
+        app.log(if (wasRing) "Stopped ringing this phone." else "Stopped sharing this phone.")
+        ConsentActivity.finishIfOpen()
+        RingActivity.finishIfOpen()
     }
 
     override fun onOpen() {}
@@ -232,12 +252,20 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             peerName = peer.name,
             publicKey = peer.publicKey,
             control = Protocol.sessionHasControl(actions),
+            ring = Protocol.sessionIsRing(actions),
         )
-        app.log("${peer.name} asked to view this phone.")
+        app.log(if (pending!!.ring) "${peer.name} asked to ring this phone." else "${peer.name} asked to view this phone.")
         showConsent()
     }
 
     private fun onOffer(message: JSONObject, from: String, body: JSONObject) {
+        if (ringActive || pending?.ring == true) {
+            if (from == activePeerId || from == pending?.peerId) {
+                app.log("Ignored a screen offer during a ring session.")
+                stop("unexpected_media")
+            }
+            return
+        }
         if (!sessionActive || from != activePeerId || body.optString("sessionId") != sessionId) return
         if (!Protocol.verifyEnvelope(message, activePublicKey) ||
             !Protocol.verifySdp(activePublicKey, body.getString("sdp"), body.getString("sdpSig"))
@@ -255,6 +283,7 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
     }
 
     private fun onIce(from: String, body: JSONObject) {
+        if (ringActive || pending?.ring == true) return
         if (!sessionActive || from != activePeerId || body.optString("sessionId") != sessionId) return
         val candidate = IceCandidate(body.optString("sdpMid"), body.optInt("sdpMLineIndex"), body.getString("candidate"))
         if (!captureReady || CaptureService.instance == null) {

@@ -12,6 +12,7 @@ const {
   fingerprintFromPublicKey,
   verifyEnvelope,
   normalizeSessionActions,
+  sessionIsRing,
 } = require("../protocol");
 const { loadCertificate, listLanAddresses } = require("./certs");
 
@@ -406,6 +407,12 @@ function startSignaling(options = {}) {
       if (viewer) {
         send(viewer.ws, serverMessage("pair_complete", body, viewer.deviceId));
       }
+      if (host) {
+        broadcastPresence(host.deviceId);
+      }
+      if (viewer) {
+        broadcastPresence(viewer.deviceId);
+      }
     }
   }
 
@@ -443,7 +450,7 @@ function startSignaling(options = {}) {
           client.ws,
           client.deviceId,
           "unsupported_action",
-          "This FineDesk build allows view_screen, with optional control or control_input."
+          "This FineDesk build allows view_screen, with optional control or control_input, or a ring-only session."
         );
         return;
       }
@@ -481,6 +488,11 @@ function startSignaling(options = {}) {
 
     if ((message.type === "session_offer" || message.type === "session_answer" || message.type === "ice") && !session.allowed) {
       reject(client.ws, client.deviceId, "consent_required", "Screen setup waits for Allow on the host.");
+      return;
+    }
+
+    if ((message.type === "session_offer" || message.type === "session_answer" || message.type === "ice") && sessionIsRing(session.actions)) {
+      reject(client.ws, client.deviceId, "ring_has_no_media", "A ring session does not open screen, input, file, or clipboard channels.");
       return;
     }
 

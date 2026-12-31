@@ -13,7 +13,7 @@
         <span class="mark">FD</span>
         <div>
           <h1>FineDesk</h1>
-          <p>Private screen view and control for your own devices</p>
+          <p>Private screen view, control, and phone ring for your own devices</p>
         </div>
       </div>
       <div id="conn" class="pill">Starting signaling…</div>
@@ -92,6 +92,9 @@
         <button id="viewer-stop">Stop</button>
       </div>
       <video id="phone-video" autoplay playsinline muted></video>
+      <div id="ring-panel" class="ring-panel hidden">
+        <p id="ring-panel-copy">The phone must Allow before it rings. Deny starts no ring and no hidden session.</p>
+      </div>
       <div id="phone-keys" class="phone-keys hidden">
         <button data-nav="Back" class="ghost">Back</button>
         <button data-nav="Home" class="ghost">Home</button>

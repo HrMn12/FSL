@@ -40,7 +40,7 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `pair_complete` | server to both | Trust may be stored |
 | `unpair` | either | Drop the pair |
 | `presence` | server to paired peers | Online or offline |
-| `session_request` | viewer to host | Ask to view the screen, and optionally to control it |
+| `session_request` | viewer to host | Ask to view the screen, optionally to control it, or to ring an Android phone |
 | `session_consent` | host to viewer | `allow` or `deny` |
 | `session_offer` | viewer to host | Signed WebRTC SDP offer |
 | `session_answer` | host to viewer | Signed WebRTC SDP answer |
@@ -48,7 +48,9 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `session_end` | both | Stop or failure reason |
 | `error` | server to client | Clear failure |
 
-Allowed session actions are `view_screen`, optional `control` for an Android host, and optional `control_input` for a Windows host. Every request must include `view_screen`. Files, clipboard, and ring stay unused. A locked phone may still show its lock screen; remote input is ignored while the keyguard is showing.
+Allowed session actions are `view_screen`, optional `control` for an Android host, and optional `control_input` for a Windows host. A screen request must include `view_screen`. A ring request is `["ring"]` only, and it may target an Android phone or tablet. Ring is not mixed with view or control. Files and clipboard stay unused. A locked phone may still show its lock screen; remote input is ignored while the keyguard is showing.
+
+A ring session asks the phone for Allow or Deny. Deny ends the request. After Deny, signaling drops the session, so a later offer cannot start capture, input, or a hidden ring. After Allow, the phone plays a local ring. Screen, input, file, and clipboard channels stay closed for that ring session.
 
 ## Pairing PIN proof
 

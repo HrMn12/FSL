@@ -354,6 +354,121 @@ describe("FineDesk private signaling", () => {
     viewer.close();
   });
 
+  it("rings a paired phone only after Allow, and a decline starts no hidden session", async () => {
+    const host = new DeviceClient({ name: "Pixel Host", platform: "android" });
+    const viewer = new DeviceClient({ name: "Desk PC", platform: "windows" });
+    await host.connect(url, server.pin);
+    await viewer.connect(url, server.pin);
+
+    const inviteId = randomId();
+    const code = randomCode();
+    const pin = "112233";
+    host.send({
+      type: "invite_register",
+      body: { inviteId, code, expiresAt: Date.now() + 60_000 },
+    });
+    await host.wait((message) => message.type === "invite_registered");
+    viewer.send({ type: "invite_lookup", body: { code } });
+    await viewer.wait((message) => message.type === "invite_info");
+    viewer.send({
+      type: "pair_request",
+      to: host.identity.deviceId,
+      body: { inviteId, viewerName: viewer.name, viewerPublicKey: viewer.identity.publicKey },
+    });
+    await host.wait((message) => message.type === "pair_request");
+    const hostProof = pairProof(pin, inviteId, "host", host.identity.publicKey, viewer.identity.publicKey);
+    const viewerProof = pairProof(pin, inviteId, "viewer", viewer.identity.publicKey, host.identity.publicKey);
+    host.send({ type: "pair_proof", to: viewer.identity.deviceId, body: { inviteId, role: "host", proof: hostProof } });
+    viewer.send({ type: "pair_proof", to: host.identity.deviceId, body: { inviteId, role: "viewer", proof: viewerProof } });
+    await viewer.wait((message) => message.type === "pair_proof");
+    await host.wait((message) => message.type === "pair_proof");
+    host.send({ type: "pair_confirm", to: viewer.identity.deviceId, body: { inviteId } });
+    viewer.send({ type: "pair_confirm", to: host.identity.deviceId, body: { inviteId } });
+    await host.wait((message) => message.type === "pair_complete");
+    await viewer.wait((message) => message.type === "pair_complete");
+
+    const deniedId = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: deniedId, actions: ["ring"] },
+    });
+    const ask = await host.wait((message) => message.type === "session_request" && message.body.sessionId === deniedId);
+    assert.deepEqual(ask.body.actions, ["ring"]);
+
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId: deniedId, sdp: "v=0", sdpSig: "nope" },
+    });
+    const blocked = await viewer.wait((message) => message.type === "error" && message.body.code === "consent_required");
+    assert.equal(blocked.body.code, "consent_required");
+
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId: deniedId, decision: "deny" },
+    });
+    const denied = await viewer.wait((message) => message.type === "session_consent" && message.body.sessionId === deniedId);
+    assert.equal(denied.body.decision, "deny");
+
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId: deniedId, sdp: "v=0", sdpSig: "nope" },
+    });
+    const afterDeny = await viewer.wait((message) => message.type === "error" && message.body.code === "unknown_session");
+    assert.equal(afterDeny.body.code, "unknown_session");
+
+    const allowedId = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: allowedId, actions: ["ring"] },
+    });
+    await host.wait((message) => message.type === "session_request" && message.body.sessionId === allowedId);
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId: allowedId, decision: "allow" },
+    });
+    await viewer.wait((message) => message.type === "session_consent" && message.body.sessionId === allowedId);
+
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId: allowedId, sdp: "v=0", sdpSig: "nope" },
+    });
+    const noMedia = await viewer.wait((message) => message.type === "error" && message.body.code === "ring_has_no_media");
+    assert.equal(noMedia.body.code, "ring_has_no_media");
+
+    viewer.send({
+      type: "session_end",
+      to: host.identity.deviceId,
+      body: { sessionId: allowedId, reason: "viewer_stop" },
+    });
+    await host.wait((message) => message.type === "session_end" && message.body.sessionId === allowedId);
+
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: randomId(), actions: ["view_screen", "ring"] },
+    });
+    const mixed = await viewer.wait((message) => message.type === "error" && message.body.code === "unsupported_action");
+    assert.equal(mixed.body.code, "unsupported_action");
+
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: randomId(), actions: ["clipboard"] },
+    });
+    const clipboard = await viewer.wait((message) => message.type === "error" && message.body.code === "unsupported_action");
+    assert.equal(clipboard.body.code, "unsupported_action");
+
+    host.close();
+    viewer.close();
+  });
+
   it("rejects pairing when the PIN proof does not match", async () => {
     const host = new DeviceClient({ name: "Desk PC", platform: "windows" });
     const viewer = new DeviceClient({ name: "Phone", platform: "android" });

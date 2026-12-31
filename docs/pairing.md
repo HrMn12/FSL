@@ -9,6 +9,7 @@
 7. After Allow, the phone shows the live PC screen and can send mouse and keyboard input. Stop on the phone or the PC ends the session. Lock screen, UAC, and password fields stay local.
 8. A paired PC, phone, or tablet can ask to view, or view and control, an Android phone or tablet. The Android host shows Allow or Deny, then Android asks to share the screen. Control also needs FineDesk input turned on in Accessibility settings.
 9. After the Android host allows, the viewer shows the live screen. Stop on either device ends the session.
+10. A paired PC, phone, or tablet can ask to ring an Android phone or tablet. The phone shows Allow or Deny. Deny starts no ring. After Allow, the phone shows a loud ring screen. Stop on the phone, a volume key, or Stop on the requesting device ends the ring. Ring is not offered toward the PC.
 
 Unpair on either device deletes the stored peer key. That device cannot start another session until a new pairing.
 

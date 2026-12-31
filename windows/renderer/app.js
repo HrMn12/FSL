@@ -34,6 +34,8 @@ const els = {
   bannerText: document.getElementById("banner-text"),
   phoneViewer: document.getElementById("phone-viewer"),
   phoneVideo: document.getElementById("phone-video"),
+  ringPanel: document.getElementById("ring-panel"),
+  ringPanelCopy: document.getElementById("ring-panel-copy"),
   phoneKeys: document.getElementById("phone-keys"),
   viewerTitle: document.getElementById("viewer-title"),
   viewerStatus: document.getElementById("viewer-status"),
@@ -66,11 +68,15 @@ function render(snapshot) {
     control.textContent = "View and control";
     control.disabled = !peer.online;
     control.onclick = () => requestPhone(peer.deviceId, true);
+    const ring = document.createElement("button");
+    ring.textContent = "Ring phone";
+    ring.disabled = !peer.online || (peer.platform && peer.platform !== "android");
+    ring.onclick = () => requestRing(peer.deviceId);
     const button = document.createElement("button");
     button.className = "ghost";
     button.textContent = "Unpair";
     button.onclick = () => window.finedesk.unpair(peer.deviceId);
-    actions.append(view, control, button);
+    actions.append(view, control, ring, button);
     item.append(label, actions);
     els.peers.appendChild(item);
   }
@@ -118,24 +124,50 @@ function render(snapshot) {
   if (snapshot.pendingViewer) {
     els.phoneViewer.classList.remove("hidden");
     els.viewerTitle.textContent = snapshot.pendingViewer.name;
-    els.viewerStatus.textContent = `Waiting for ${snapshot.pendingViewer.name} to Allow or Deny.`;
-    els.phoneKeys.classList.toggle("hidden", !snapshot.pendingViewer.control);
+    els.viewerStatus.textContent = snapshot.pendingViewer.ring
+      ? `Waiting for ${snapshot.pendingViewer.name} to Allow or Deny the ring.`
+      : `Waiting for ${snapshot.pendingViewer.name} to Allow or Deny.`;
+    els.phoneVideo.classList.toggle("hidden", Boolean(snapshot.pendingViewer.ring));
+    els.ringPanel.classList.toggle("hidden", !snapshot.pendingViewer.ring);
+    if (snapshot.pendingViewer.ring) {
+      els.ringPanelCopy.textContent = "The phone must Allow before it rings. Deny starts no ring and no hidden session.";
+    }
+    els.phoneKeys.classList.add("hidden");
+    if (!snapshot.pendingViewer.ring) {
+      els.phoneKeys.classList.toggle("hidden", !snapshot.pendingViewer.control);
+    }
   } else if (snapshot.activeViewer) {
     els.phoneViewer.classList.remove("hidden");
     els.viewerTitle.textContent = snapshot.activeViewer.name;
-    if (!els.phoneVideo.srcObject) {
+    els.phoneVideo.classList.toggle("hidden", Boolean(snapshot.activeViewer.ring));
+    els.ringPanel.classList.toggle("hidden", !snapshot.activeViewer.ring);
+    if (snapshot.activeViewer.ring) {
+      els.viewerStatus.textContent = `${snapshot.activeViewer.name} is ringing. Stop here to cancel, or Stop on the phone.`;
+      els.ringPanelCopy.textContent = `${snapshot.activeViewer.name} allowed the ring. The phone plays a local alarm until Stop or a volume key.`;
+      els.phoneKeys.classList.add("hidden");
+    } else if (!els.phoneVideo.srcObject) {
       els.viewerStatus.textContent = `${snapshot.activeViewer.name} allowed the session. Waiting for the phone screen.`;
+      els.phoneKeys.classList.toggle("hidden", !snapshot.activeViewer.control);
     }
-    els.phoneKeys.classList.toggle("hidden", !snapshot.activeViewer.control);
-    state.control = Boolean(snapshot.activeViewer.control);
+    state.control = Boolean(snapshot.activeViewer.control) && !snapshot.activeViewer.ring;
   } else if (!state.viewer) {
     els.phoneViewer.classList.add("hidden");
+    els.phoneVideo.classList.remove("hidden");
+    els.ringPanel.classList.add("hidden");
   }
 }
 
 async function requestPhone(deviceId, control) {
   try {
     await window.finedesk.viewPhone({ deviceId, control });
+  } catch (error) {
+    alert(error.message || String(error));
+  }
+}
+
+async function requestRing(deviceId) {
+  try {
+    await window.finedesk.ringPhone({ deviceId });
   } catch (error) {
     alert(error.message || String(error));
   }

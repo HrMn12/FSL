@@ -202,12 +202,19 @@ object Protocol {
         val unique = mutableListOf<String>()
         for (index in 0 until actions.length()) {
             val action = actions.optString(index)
-            if (action != "view_screen" && action != "control" && action != "control_input") return null
+            if (action != "view_screen" && action != "control" && action != "control_input" && action != "ring") return null
             if (unique.contains(action)) return null
             unique.add(action)
         }
+        if (unique.contains("ring")) {
+            return if (unique.size == 1) unique else null
+        }
         if (!unique.contains("view_screen")) return null
         return unique
+    }
+
+    fun sessionIsRing(actions: List<String>?): Boolean {
+        return actions != null && actions.size == 1 && actions[0] == "ring"
     }
 
     fun sessionHasControl(actions: List<String>?): Boolean {
