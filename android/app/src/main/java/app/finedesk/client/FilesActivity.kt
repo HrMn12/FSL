@@ -43,6 +43,7 @@ class FilesActivity : AppCompatActivity(), SignalingClient.Listener {
     private val pendingIce = mutableListOf<IceCandidate>()
     private var remoteSet = false
     private var remotePath = ""
+    private var allowAutoStart = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,7 +119,7 @@ class FilesActivity : AppCompatActivity(), SignalingClient.Listener {
     private fun createAndSendOffer() {
         engine?.setAllowed(wantFiles, wantClipboard)
         ensureFactory()
-        peer = factory!!.createPeerConnection(PeerConnection.RTCConfiguration(emptyList()), observer())
+        peer = factory!!.createPeerConnection(app.rtcConfig(), observer())
         if (wantFiles) {
             filesChannel = peer!!.createDataChannel(ShareEngine.FILES_CHANNEL, DataChannel.Init())
             filesChannel?.registerObserver(channelObserver(true))
@@ -148,7 +149,14 @@ class FilesActivity : AppCompatActivity(), SignalingClient.Listener {
         return object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
-                runOnUiThread { status.text = "ICE ${state?.name ?: ""}" }
+                runOnUiThread {
+                    if (state == PeerConnection.IceConnectionState.FAILED) {
+                        status.text = IceConfig.FAIL_MESSAGE
+                        stopSession("ice_failed")
+                    } else {
+                        status.text = "ICE ${state?.name ?: ""}"
+                    }
+                }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
@@ -313,7 +321,7 @@ class FilesActivity : AppCompatActivity(), SignalingClient.Listener {
     private fun handle(message: JSONObject) {
         val body = message.optJSONObject("body") ?: JSONObject()
         when (message.optString("type")) {
-            "hello_ok" -> beginRequest()
+            "hello_ok" -> if (allowAutoStart) beginRequest()
             "session_consent" -> {
                 if (body.optString("decision") == "deny") {
                     status.text = "${host?.name ?: "The other device"} denied this session."
@@ -355,11 +363,19 @@ class FilesActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     override fun onClosed(reason: String) {
-        runOnUiThread { status.text = "Signaling closed." }
+        runOnUiThread {
+            allowAutoStart = false
+            stopSession("signaling_closed")
+            status.text = "Signaling dropped. The files or clipboard session stopped and was not restored."
+        }
     }
 
     override fun onFailure(error: String) {
-        runOnUiThread { status.text = error }
+        runOnUiThread {
+            allowAutoStart = false
+            stopSession("signaling_failed")
+            status.text = error
+        }
     }
 
     companion object {

@@ -42,6 +42,8 @@ gradlew.bat assembleDebug
 
 Install `android/app/build/outputs/apk/debug/app-debug.apk` on each phone or tablet. The application id is `app.finedesk.client`. Tablets use the same Android client.
 
+For a personal signed release APK, see `docs/signing.md`. Debug signing is enough for sideload on your own phone.
+
 ## Pair with a PIN
 
 1. On the inviting device, enter a pairing PIN of at least 6 characters and create an invitation. On the PC this is **Create invitation**. On a phone or tablet this is **Create invitation** after connecting to the private signaling address and certificate pin.
@@ -108,6 +110,14 @@ Stop on either device ends the files or clipboard session.
 
 Ring is not offered toward the PC. A ring Allow does not start screen capture.
 
+## Reach other networks
+
+FineDesk uses STUN so two devices can find each other across NAT. The Windows client also tries to host TURN on UDP `3478` and gives paired clients time-limited credentials. The long-lived TURN secret stays on the signaling host.
+
+If a session cannot connect, check that both devices can reach the private TLS signaling address. For a stricter NAT, keep TURN enabled, or run your own TURN with the secret in the signaling data folder. Set `FINEDESK_TURN=0` to leave TURN off. Set `FINEDESK_TURN_URLS` if TURN runs on another machine that shares that secret.
+
+If signaling drops, FineDesk reconnects the signaling link and stops the current session. It does not restore remote input. Start a new session and Allow again.
+
 ## Protocol and security
 
-See `docs/protocol.md`, `docs/pairing.md`, and `docs/security.md`.
+See `docs/protocol.md`, `docs/pairing.md`, `docs/security.md`, and `docs/signing.md`.

@@ -32,6 +32,7 @@ const { SignalClient } = require("./src/signal-client");
 const { InputController } = require("./src/input-controller");
 const { createHostInput } = require("./src/host-input");
 const { ShareSession } = require("./src/share-session");
+const { ICE_FAIL_MESSAGE, iceServersFromConfig, DEFAULT_STUN_URLS } = require("../protocol");
 
 let mainWindow = null;
 let signaling = null;
@@ -54,6 +55,7 @@ const inputController = new InputController({
 });
 const shareSession = new ShareSession();
 let shareFolder = "";
+let iceConfig = { stun: DEFAULT_STUN_URLS.slice(), turn: null, iceServers: DEFAULT_STUN_URLS.map((url) => ({ urls: url })), failMessage: ICE_FAIL_MESSAGE };
 
 function log(line) {
   const stamp = new Date().toLocaleTimeString();
@@ -136,8 +138,19 @@ function snapshot() {
       : null,
     shareFolder,
     pendingClipboard: shareSession.pendingClipboard(),
+    iceServers: iceConfig.iceServers,
+    iceStatus: iceStatusText(),
+    iceFailMessage: ICE_FAIL_MESSAGE,
     log: logLines,
   };
+}
+
+function iceStatusText() {
+  const stun = (iceConfig.stun || []).join(", ") || "STUN unset";
+  if (iceConfig.turn && iceConfig.turn.urls) {
+    return `STUN ${stun}; owner TURN with time-limited credentials`;
+  }
+  return `STUN ${stun}; TURN off`;
 }
 
 function pushState() {
@@ -176,13 +189,32 @@ async function boot() {
     dataDir,
     port: Number(process.env.FINEDESK_PORT || DEFAULT_PORT),
     host: "0.0.0.0",
+    turn: process.env.FINEDESK_TURN !== "0",
   });
   client = new SignalClient(identity);
   client.onMessage(onSignal);
+  client.onStatus((status) => {
+    if (status === "dropped") {
+      log("Signaling dropped. The current session stopped. Control is not restored on reconnect.");
+      endSession("signaling_dropped", false);
+    }
+    if (status === "reconnecting") {
+      log("Reconnecting to private TLS signaling. Start a new session after it returns.");
+    }
+    if (status === "reconnected") {
+      log("Signaling reconnected. A new session still needs Allow. Input was not restored.");
+    }
+    pushState();
+  });
   const localUrl = `wss://127.0.0.1:${signaling.port}/signal`;
   await client.connect(localUrl, signaling.pin);
   log(`Signaling listening on port ${signaling.port}`);
   log(`Certificate pin ${signaling.pin}`);
+  if (signaling.turnEnabled) {
+    log(`Owner TURN listening on UDP ${signaling.turnPort}`);
+  } else {
+    log("TURN is off. STUN is still used for NAT traversal.");
+  }
   pushState();
 }
 
@@ -198,7 +230,19 @@ function peerName(deviceId) {
 }
 
 function onSignal(message) {
-  if (message.type === "hello_ok" || message.type === "invite_registered" || message.type === "pong") {
+  if (message.type === "hello_ok" || message.type === "ice_config") {
+    if (message.body && message.body.ice) {
+      iceConfig = message.body.ice;
+    } else if (message.type === "ice_config" && message.body) {
+      iceConfig = message.body;
+    }
+    if (iceConfig && iceConfig.iceServers) {
+      iceConfig.iceServers = iceServersFromConfig(iceConfig);
+    }
+    pushState();
+    return;
+  }
+  if (message.type === "invite_registered" || message.type === "pong") {
     return;
   }
   if (message.from && message.from !== "signaling") {

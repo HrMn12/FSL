@@ -11,6 +11,7 @@
 9. After the Android host allows, the viewer shows the live screen. Stop on either device ends the session.
 10. Choose a files folder on each device. Files or Clipboard asks the other device to Allow or Deny. Deny starts no transfer. Incoming files land in the chosen folder. Clipboard text arrives only after Copy on one device and Paste on the other.
 11. A paired PC, phone, or tablet can ask to ring an Android phone or tablet. The phone shows Allow or Deny. Deny starts no ring. After Allow, the phone shows a loud ring screen. Stop on the phone, a volume key, or Stop on the requesting device ends the ring. Ring is not offered toward the PC.
+12. If signaling drops, the current session stops. Reconnect does not restore input. Start a new session and Allow again.
 
 Unpair on either device deletes the stored peer key. That device cannot start another session until a new pairing.
 

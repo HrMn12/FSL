@@ -15,6 +15,15 @@ const {
   sessionIsRing,
 } = require("../protocol");
 const { loadCertificate, listLanAddresses } = require("./certs");
+const { loadOrCreateTurnSecret } = require("./turn-secret");
+const { startTurnServer } = require("./turn-server");
+const {
+  DEFAULT_STUN_URLS,
+  DEFAULT_TURN_TTL_SEC,
+  parseUrlList,
+  mintTurnCredential,
+  publicIceConfig,
+} = require("../protocol/ice");
 
 function defaultDataDir() {
   if (process.env.FINEDESK_DATA) {
@@ -47,13 +56,43 @@ function serverMessage(type, body, to) {
   };
 }
 
-function startSignaling(options = {}) {
+async function startSignaling(options = {}) {
   const dataDir = options.dataDir || defaultDataDir();
   const port = options.port === 0 || options.port ? Number(options.port) : Number(process.env.FINEDESK_PORT || DEFAULT_PORT);
   const host = options.host || "0.0.0.0";
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const tls = loadCertificate(dataDir);
   const pairsPath = path.join(dataDir, "pairs.json");
+  const stunUrls = parseUrlList(options.stunUrls || process.env.FINEDESK_STUN, DEFAULT_STUN_URLS);
+  const turnSecret = loadOrCreateTurnSecret(dataDir, options.turnSecret || process.env.FINEDESK_TURN_SECRET);
+  const turnTtl = Number(options.turnTtl || process.env.FINEDESK_TURN_TTL || DEFAULT_TURN_TTL_SEC);
+  const turnWanted = options.turn === true || process.env.FINEDESK_TURN === "1" || Boolean(options.turnPort);
+  let turn = null;
+  if (turnWanted) {
+    const advertised = (listLanAddresses()[0] || "127.0.0.1");
+    try {
+      turn = await startTurnServer({
+        secret: turnSecret,
+        host: options.turnHost || "0.0.0.0",
+        port: options.turnPort === 0 || options.turnPort ? Number(options.turnPort) : Number(process.env.FINEDESK_TURN_PORT || 3478),
+        advertisedAddress: advertised,
+      });
+    } catch (error) {
+      if (options.turnRequired) {
+        throw error;
+      }
+      turn = null;
+    }
+  }
+  const turnUrls = parseUrlList(
+    options.turnUrls || process.env.FINEDESK_TURN_URLS,
+    turn ? [`turn:127.0.0.1:${turn.port}`, ...listLanAddresses().map((ip) => `turn:${ip}:${turn.port}`)] : []
+  );
+
+  function iceFor(deviceId) {
+    const credential = turnUrls.length ? mintTurnCredential(turnSecret, deviceId, turnTtl) : null;
+    return publicIceConfig({ stunUrls, turnUrls, credential });
+  }
 
   const clients = new Map();
   const invitesByCode = new Map();
@@ -180,6 +219,9 @@ function startSignaling(options = {}) {
       case "session_end":
         handleSessionRelay(client, message);
         break;
+      case "ice_refresh":
+        send(ws, serverMessage("ice_config", iceFor(client.deviceId), client.deviceId));
+        break;
       case "ping":
         send(ws, serverMessage("pong", { t: message.body && message.body.t }, client.deviceId));
         break;
@@ -231,6 +273,7 @@ function startSignaling(options = {}) {
           protocol: PROTOCOL_NAME,
           certPin: tls.pin,
           deviceId: body.deviceId,
+          ice: iceFor(body.deviceId),
         },
         body.deviceId
       )
@@ -518,8 +561,11 @@ function startSignaling(options = {}) {
         certPem: tls.certPem,
         lanAddresses: listLanAddresses(),
         dataDir,
+        stunUrls,
+        turnPort: turn ? turn.port : 0,
+        turnEnabled: Boolean(turn),
         close: () =>
-          new Promise((done) => {
+          new Promise(async (done) => {
             for (const client of clients.values()) {
               try {
                 client.ws.terminate();
@@ -528,6 +574,13 @@ function startSignaling(options = {}) {
               }
             }
             wss.close();
+            if (turn) {
+              try {
+                await turn.close();
+              } catch {
+                /* ignore */
+              }
+            }
             server.close(() => done());
           }),
       });
@@ -550,6 +603,12 @@ async function main() {
   const urls = ["127.0.0.1", ...started.lanAddresses].map((ip) => `wss://${ip}:${started.port}/signal`);
   process.stdout.write(`FineDesk signaling listening with TLS\n`);
   process.stdout.write(`Certificate pin: ${started.pin}\n`);
+  process.stdout.write(`STUN: ${(started.stunUrls || []).join(", ")}\n`);
+  if (started.turnEnabled) {
+    process.stdout.write(`TURN listening on UDP ${started.turnPort} with time-limited credentials\n`);
+  } else {
+    process.stdout.write(`TURN is off. Set FINEDESK_TURN=1 to host FineDesk TURN, or set FINEDESK_TURN_URLS for your own TURN.\n`);
+  }
   for (const url of urls) {
     process.stdout.write(`  ${url}\n`);
   }

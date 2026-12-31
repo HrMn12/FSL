@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const input = require("./input");
 const files = require("./files");
 const clipboard = require("./clipboard");
+const ice = require("./ice");
 
 const PROTOCOL_VERSION = 1;
 const PROTOCOL_NAME = "finedesk/1";
@@ -307,4 +308,12 @@ module.exports = {
   validateFilesMessage: files.validateFilesMessage,
   validateClipboardMessage: clipboard.validateClipboardMessage,
   sanitizeRelPath: files.sanitizeRelPath,
+  DEFAULT_STUN_URLS: ice.DEFAULT_STUN_URLS,
+  DEFAULT_TURN_TTL_SEC: ice.DEFAULT_TURN_TTL_SEC,
+  ICE_FAIL_MESSAGE: ice.ICE_FAIL_MESSAGE,
+  mintTurnCredential: ice.mintTurnCredential,
+  verifyTurnCredential: ice.verifyTurnCredential,
+  iceServersFromConfig: ice.iceServersFromConfig,
+  publicIceConfig: ice.publicIceConfig,
+  parseUrlList: ice.parseUrlList,
 };

@@ -3,6 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+fun envOr(name: String, fallback: String): String {
+    return System.getenv(name)?.takeIf { it.isNotBlank() } ?: fallback
+}
+
+val personalStore = file(envOr("FINEDESK_STORE_FILE", "../personal.keystore"))
+
 android {
     namespace = "app.finedesk.client"
     compileSdk = 35
@@ -18,9 +24,30 @@ android {
         }
     }
 
+    signingConfigs {
+        create("personal") {
+            if (personalStore.exists()) {
+                storeFile = personalStore
+                storePassword = envOr("FINEDESK_STORE_PASSWORD", "finedesk-personal")
+                keyAlias = envOr("FINEDESK_KEY_ALIAS", "finedesk")
+                keyPassword = envOr("FINEDESK_KEY_PASSWORD", envOr("FINEDESK_STORE_PASSWORD", "finedesk-personal"))
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (personalStore.exists()) {
+                signingConfig = signingConfigs.getByName("personal")
+            }
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = if (personalStore.exists()) {
+                signingConfigs.getByName("personal")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

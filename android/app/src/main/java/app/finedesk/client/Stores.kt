@@ -2,16 +2,8 @@ package app.finedesk.client
 
 import android.content.Context
 import android.os.Build
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 class IdentityStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("finedesk_identity", Context.MODE_PRIVATE)
@@ -23,7 +15,7 @@ class IdentityStore(private val context: Context) {
             return DeviceIdentity(
                 name = obj.getString("name"),
                 publicKey = obj.getString("publicKey"),
-                privateSeed = unwrap(obj.getString("privateSeed")),
+                privateSeed = SecretBox.unwrap(obj.getString("privateSeed")),
                 deviceId = obj.getString("deviceId"),
                 fingerprint = obj.getString("fingerprint"),
             )
@@ -33,44 +25,11 @@ class IdentityStore(private val context: Context) {
         val obj = JSONObject()
         obj.put("name", identity.name)
         obj.put("publicKey", identity.publicKey)
-        obj.put("privateSeed", wrap(identity.privateSeed))
+        obj.put("privateSeed", SecretBox.wrap(identity.privateSeed))
         obj.put("deviceId", identity.deviceId)
         obj.put("fingerprint", identity.fingerprint)
         prefs.edit().putString("record", obj.toString()).apply()
         return identity
-    }
-
-    private fun wrapKey(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val existing = ks.getKey("finedesk-wrap", null) as SecretKey?
-        if (existing != null) return existing
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                "finedesk-wrap",
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .build(),
-        )
-        return generator.generateKey()
-    }
-
-    private fun wrap(plain: String): String {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, wrapKey())
-        val packed = cipher.iv + cipher.doFinal(plain.toByteArray())
-        return Base64.encodeToString(packed, Base64.NO_WRAP)
-    }
-
-    private fun unwrap(wrapped: String): String {
-        val packed = Base64.decode(wrapped, Base64.DEFAULT)
-        val iv = packed.copyOfRange(0, 12)
-        val data = packed.copyOfRange(12, packed.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, wrapKey(), GCMParameterSpec(128, iv))
-        return String(cipher.doFinal(data))
     }
 }
 
@@ -78,7 +37,9 @@ class TrustStore(context: Context) {
     private val prefs = context.getSharedPreferences("finedesk_trust", Context.MODE_PRIVATE)
 
     fun peers(): List<TrustedPeer> {
-        val array = JSONArray(prefs.getString("peers", "[]"))
+        val raw = prefs.getString("peers", null) ?: return emptyList()
+        val json = if (raw.trimStart().startsWith("[")) raw else SecretBox.unwrap(raw)
+        val array = JSONArray(json)
         return (0 until array.length()).map { index ->
             val obj = array.getJSONObject(index)
             TrustedPeer(
@@ -118,6 +79,6 @@ class TrustStore(context: Context) {
                     .put("platform", peer.platform),
             )
         }
-        prefs.edit().putString("peers", array.toString()).apply()
+        prefs.edit().putString("peers", SecretBox.wrap(array.toString())).apply()
     }
 }

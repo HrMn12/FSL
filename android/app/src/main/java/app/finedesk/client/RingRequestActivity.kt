@@ -14,6 +14,7 @@ class RingRequestActivity : AppCompatActivity(), SignalingClient.Listener {
     private var sessionId: String = ""
     private var peer: TrustedPeer? = null
     private var ringing = false
+    private var allowAutoStart = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,11 +82,19 @@ class RingRequestActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     override fun onClosed(reason: String) {
-        runOnUiThread { status.text = "Signaling closed." }
+        runOnUiThread {
+            allowAutoStart = false
+            stopRing("signaling_closed")
+            status.text = "Signaling dropped. The ring request stopped and was not restored."
+        }
     }
 
     override fun onFailure(error: String) {
-        runOnUiThread { status.text = error }
+        runOnUiThread {
+            allowAutoStart = false
+            stopRing("signaling_failed")
+            status.text = error
+        }
     }
 
     private fun handle(message: JSONObject) {
@@ -94,7 +103,7 @@ class RingRequestActivity : AppCompatActivity(), SignalingClient.Listener {
             return
         }
         when (message.optString("type")) {
-            "hello_ok" -> beginRequest()
+            "hello_ok" -> if (allowAutoStart) beginRequest()
             "session_consent" -> {
                 val target = peer ?: return
                 if (message.optString("from") != target.deviceId || !Protocol.verifyEnvelope(message, target.publicKey)) {

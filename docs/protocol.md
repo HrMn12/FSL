@@ -123,6 +123,10 @@ After Allow for a `clipboard` session, the viewer opens a WebRTC data channel na
 
 Clipboard text is limited to 64 KiB. There is no automatic clipboard sync.
 
+## ICE
+
+`hello_ok` includes an `ice` object with STUN URLs and, when the owner enabled TURN, a time-limited TURN username and credential. Clients may send `ice_refresh` to get a fresh credential. The TURN host secret is not part of this message. Default STUN URLs are `stun:stun.cloudflare.com:3478` and `stun:stun.l.google.com:19302`.
+
 ## Invitation
 
 A QR code carries a `finedesk://invite/` URI whose payload is base64url JSON: protocol version, short code, invite id, host id, host name, host fingerprint, host platform, signaling URL, certificate pin, and expiry. The short code alone is enough when the owner also types the signaling address and later checks the certificate pin shown on the inviting device.

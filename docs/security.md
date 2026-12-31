@@ -30,6 +30,14 @@ When a paired device controls a phone or tablet, the accessibility service injec
 
 Remote mouse and keyboard work on the Windows PC only during an allowed control session. On Windows, the input helper refuses injection when the lock screen or another secure desktop is active, including UAC. Keyboard and text events are dropped while a password field or Windows credential UI has focus. The person at the PC unlocks it and types credentials locally.
 
+## ICE, STUN, and TURN
+
+Clients use host candidates on the LAN and STUN otherwise. Public STUN hosts are allowed because STUN only helps ICE discover addresses. TURN, when needed, is the owner's self-hosted relay. Signaling mints time-limited TURN credentials after hello. The long-lived TURN secret stays on the signaling host and is never stored in the Android or Windows clients. If ICE fails, FineDesk says the session could not connect and suggests the owner's TURN or a network check. It does not fall back to a public relay.
+
+## Reconnect
+
+A signaling drop stops the current session. Capture, input, files, clipboard, and ring do not resume on reconnect. A new control session asks Allow again.
+
 ## Local secrets
 
-Identity private keys and the trust store stay on the device. Logs omit PINs, private keys, SDP secrets, pairing proofs, typed remote text, file contents, and clipboard text.
+Identity private keys stay in the Android Keystore or Windows DPAPI / Electron `safeStorage`. The Android trust store is wrapped with the same keystore key. Logs omit PINs, private keys, SDP secrets, pairing proofs, typed remote text, file contents, clipboard text, and TURN secrets.

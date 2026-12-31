@@ -19,6 +19,7 @@ const els = {
   signalUrl: document.getElementById("signal-url"),
   certPin: document.getElementById("cert-pin"),
   shareFolder: document.getElementById("share-folder"),
+  iceStatus: document.getElementById("ice-status"),
   pin: document.getElementById("pin"),
   createInvite: document.getElementById("create-invite"),
   cancelInvite: document.getElementById("cancel-invite"),
@@ -44,6 +45,7 @@ const els = {
 };
 
 function render(snapshot) {
+  applyIceState(snapshot);
   els.conn.textContent = snapshot.signalingReady ? "Private TLS signaling on" : snapshot.status || "Starting…";
   els.deviceName.textContent = snapshot.identity.name;
   els.deviceId.textContent = snapshot.identity.deviceId;
@@ -51,6 +53,7 @@ function render(snapshot) {
   els.signalUrl.textContent = snapshot.signalingUrl || "—";
   els.certPin.textContent = snapshot.certPin || "—";
   els.shareFolder.textContent = snapshot.shareFolder || "—";
+  els.iceStatus.textContent = snapshot.iceStatus || "—";
   els.peers.innerHTML = "";
   if (!snapshot.peers.length) {
     const empty = document.createElement("li");
@@ -246,7 +249,11 @@ async function startHostRtc(offer) {
       },
     },
   });
-  const pc = new RTCPeerConnection({ iceServers: [] });
+  const pc = new RTCPeerConnection(rtcConfig());
+  watchIceFailure(pc, (message) => {
+    window.finedesk.stopSession();
+    alert(message);
+  });
   stream.getTracks().forEach((track) => pc.addTrack(track, stream));
   pc.ondatachannel = (event) => {
     const channel = event.channel;
@@ -331,7 +338,11 @@ async function startPhoneViewer(session) {
     return;
   }
   stopPhoneViewer();
-  const pc = new RTCPeerConnection({ iceServers: [] });
+  const pc = new RTCPeerConnection(rtcConfig());
+  watchIceFailure(pc, (message) => {
+    window.finedesk.stopSession();
+    alert(message);
+  });
   pc.addTransceiver("video", { direction: "recvonly" });
   if (session.control) {
     state.input = pc.createDataChannel("input");

@@ -231,6 +231,7 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
         main.post {
             if (sessionActive || pending != null) {
                 stop("signaling_closed")
+                app.log("Signaling dropped. The session stopped. Control is not restored on reconnect.")
             }
         }
     }
@@ -239,6 +240,7 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
         main.post {
             if (sessionActive || pending != null) {
                 stop("signaling_failed")
+                app.log("Signaling failed. The session stopped. Control is not restored on reconnect.")
             }
         }
     }

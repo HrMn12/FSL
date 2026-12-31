@@ -37,8 +37,16 @@ function loadIdentity(safeStorage) {
   const file = path.join(root, "identity.json");
   const existing = readJson(file, null);
   if (existing && existing.publicKey && existing.privateKey && existing.deviceId) {
-    if (existing.wrapped && safeStorage && safeStorage.isEncryptionAvailable()) {
+    if (existing.wrapped) {
+      if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+        throw new Error("FineDesk cannot unwrap the identity key because the OS keystore is unavailable.");
+      }
       existing.privateKey = safeStorage.decryptString(Buffer.from(existing.privateKey, "base64"));
+      existing.wrapped = false;
+      return existing;
+    }
+    if (safeStorage && safeStorage.isEncryptionAvailable()) {
+      saveIdentity(existing, safeStorage);
     }
     return existing;
   }
@@ -62,8 +70,36 @@ function saveIdentity(identity, safeStorage) {
   if (safeStorage && safeStorage.isEncryptionAvailable()) {
     stored.privateKey = safeStorage.encryptString(identity.privateKey).toString("base64");
     stored.wrapped = true;
+  } else if (process.platform === "win32") {
+    throw new Error("FineDesk stores the Windows identity key with DPAPI. Encryption is unavailable.");
   }
   writeJson(file, stored);
+}
+
+function wrapSecret(plain, safeStorage) {
+  if (!plain) {
+    return { wrapped: false, value: "" };
+  }
+  if (safeStorage && safeStorage.isEncryptionAvailable()) {
+    return { wrapped: true, value: safeStorage.encryptString(String(plain)).toString("base64") };
+  }
+  if (process.platform === "win32") {
+    throw new Error("FineDesk stores secrets with DPAPI. Encryption is unavailable.");
+  }
+  return { wrapped: false, value: String(plain) };
+}
+
+function unwrapSecret(record, safeStorage) {
+  if (!record || !record.value) {
+    return "";
+  }
+  if (!record.wrapped) {
+    return String(record.value);
+  }
+  if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
+    throw new Error("FineDesk cannot unwrap a stored secret because the OS keystore is unavailable.");
+  }
+  return safeStorage.decryptString(Buffer.from(record.value, "base64"));
 }
 
 function loadTrust() {
@@ -125,4 +161,6 @@ module.exports = {
   defaultShareFolder,
   loadSettings,
   saveSettings,
+  wrapSecret,
+  unwrapSecret,
 };

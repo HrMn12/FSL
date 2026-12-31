@@ -52,6 +52,7 @@ class SessionActivity : AppCompatActivity(), SignalingClient.Listener {
     private var videoWidth = 0
     private var videoHeight = 0
     private var controlReady = false
+    private var allowAutoStart = true
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pointerDown = false
     private var longPressFired = false
@@ -143,8 +144,7 @@ class SessionActivity : AppCompatActivity(), SignalingClient.Listener {
 
     private fun createAndSendOffer() {
         ensureFactory()
-        val rtcConfig = PeerConnection.RTCConfiguration(emptyList())
-        peer = factory!!.createPeerConnection(rtcConfig, observer())
+        peer = factory!!.createPeerConnection(app.rtcConfig(), observer())
         peer!!.addTransceiver(
             org.webrtc.MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
             RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY),
@@ -177,7 +177,14 @@ class SessionActivity : AppCompatActivity(), SignalingClient.Listener {
         return object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState?) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
-                runOnUiThread { status.text = "ICE ${state?.name ?: ""}" }
+                runOnUiThread {
+                    if (state == PeerConnection.IceConnectionState.FAILED) {
+                        status.text = IceConfig.FAIL_MESSAGE
+                        stopSession("ice_failed")
+                    } else {
+                        status.text = "ICE ${state?.name ?: ""}"
+                    }
+                }
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {}
@@ -369,7 +376,7 @@ class SessionActivity : AppCompatActivity(), SignalingClient.Listener {
     private fun handle(message: JSONObject) {
         val body = message.optJSONObject("body") ?: JSONObject()
         when (message.optString("type")) {
-            "hello_ok" -> beginRequest()
+            "hello_ok" -> if (allowAutoStart) beginRequest()
             "session_consent" -> {
                 if (body.optString("decision") == "deny") {
                     status.text = "${host?.name ?: "The other device"} denied this session."
@@ -418,11 +425,19 @@ class SessionActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     override fun onClosed(reason: String) {
-        runOnUiThread { status.text = "Signaling closed." }
+        runOnUiThread {
+            allowAutoStart = false
+            stopSession("signaling_closed")
+            status.text = "Signaling dropped. The session stopped. Control is not restored on reconnect."
+        }
     }
 
     override fun onFailure(error: String) {
-        runOnUiThread { status.text = error }
+        runOnUiThread {
+            allowAutoStart = false
+            stopSession("signaling_failed")
+            status.text = error
+        }
     }
 
     companion object {
