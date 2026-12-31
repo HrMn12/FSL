@@ -16,11 +16,16 @@ const {
   verifySdp,
   signSdp,
   verifyEnvelope,
+  normalizeSessionActions,
+  sessionAllowsControl,
+  ACTION_VIEW,
 } = require("../protocol");
 const { startSignaling } = require("../signaling/server");
 const { listLanAddresses } = require("../signaling/certs");
 const store = require("./src/store");
 const { SignalClient } = require("./src/signal-client");
+const { InputController } = require("./src/input-controller");
+const { createHostInput } = require("./src/host-input");
 
 let mainWindow = null;
 let signaling = null;
@@ -34,6 +39,11 @@ let pendingOffer = null;
 const iceQueue = [];
 const logLines = [];
 const online = new Set();
+const hostInput = createHostInput();
+const inputController = new InputController({
+  injector: hostInput.injector,
+  probe: hostInput.probe,
+});
 
 function log(line) {
   const stamp = new Date().toLocaleTimeString();
@@ -71,9 +81,21 @@ function snapshot() {
         }
       : null,
     pendingSession: pendingSession
-      ? { name: pendingSession.name, sessionId: pendingSession.sessionId }
+      ? {
+          name: pendingSession.name,
+          sessionId: pendingSession.sessionId,
+          actions: pendingSession.actions,
+          control: sessionAllowsControl(pendingSession.actions),
+        }
       : null,
-    activeSession: activeSession ? { name: activeSession.name, sessionId: activeSession.sessionId } : null,
+    activeSession: activeSession
+      ? {
+          name: activeSession.name,
+          sessionId: activeSession.sessionId,
+          actions: activeSession.actions,
+          control: sessionAllowsControl(activeSession.actions),
+        }
+      : null,
     log: logLines,
   };
 }
@@ -299,12 +321,26 @@ function handleSessionRequest(message) {
     });
     return;
   }
+  const actions = normalizeSessionActions(message.body.actions || [ACTION_VIEW]);
+  if (!actions) {
+    client.send({
+      type: "session_end",
+      to: message.from,
+      body: { sessionId: message.body.sessionId, reason: "unsupported_action" },
+    });
+    return;
+  }
   pendingSession = {
     sessionId: message.body.sessionId,
     deviceId: message.from,
     name: peerName(message.from),
+    actions,
   };
-  log(`${pendingSession.name} asked to view this screen.`);
+  log(
+    sessionAllowsControl(actions)
+      ? `${pendingSession.name} asked to view and control this PC.`
+      : `${pendingSession.name} asked to view this screen.`
+  );
   pushState();
 }
 
@@ -352,6 +388,10 @@ function endSession(reason, notifyPeer) {
   activeSession = null;
   pendingOffer = null;
   iceQueue.length = 0;
+  inputController.clearSession();
+  Promise.resolve(inputController.release())
+    .then(() => hostInput.stop())
+    .catch(() => {});
   emit({ type: "rtc-stop" });
   pushState();
 }
@@ -429,18 +469,38 @@ ipcMain.handle("pair:unpair", (_event, deviceId) => {
   endSession("unpaired", true);
 });
 
-ipcMain.handle("session:allow", () => {
+ipcMain.handle("session:allow", async () => {
   if (!pendingSession) {
     return;
   }
   activeSession = { ...pendingSession, answerSent: false };
   pendingSession = null;
+  inputController.setSession({
+    sessionId: activeSession.sessionId,
+    actions: activeSession.actions,
+    active: true,
+  });
+  if (sessionAllowsControl(activeSession.actions)) {
+    try {
+      await hostInput.start();
+    } catch (error) {
+      log(`Input helper failed to start: ${error.message}`);
+    }
+  }
   client.send({
     type: "session_consent",
     to: activeSession.deviceId,
-    body: { sessionId: activeSession.sessionId, decision: "allow" },
+    body: {
+      sessionId: activeSession.sessionId,
+      decision: "allow",
+      actions: activeSession.actions,
+    },
   });
-  log(`Allowed screen view for ${activeSession.name}.`);
+  log(
+    sessionAllowsControl(activeSession.actions)
+      ? `Allowed screen view and control for ${activeSession.name}.`
+      : `Allowed screen view for ${activeSession.name}.`
+  );
   pushState();
 });
 
@@ -461,6 +521,23 @@ ipcMain.handle("session:deny", () => {
 ipcMain.handle("session:stop", () => {
   log("Stopped the screen session on this PC.");
   endSession("host_stop", true);
+});
+
+ipcMain.handle("input:event", async (_event, payload) => {
+  if (!activeSession) {
+    return { ok: false, reason: "no_session" };
+  }
+  const result = await inputController.handle(payload);
+  if (!result.ok && result.reason && result.reason !== "rate_limited" && result.reason !== inputController.lastLogged) {
+    if (["lock_screen", "secure_desktop", "uac", "credential_ui", "credential_field", "control_not_allowed"].includes(result.reason)) {
+      log(`Ignored remote input: ${result.reason.replace(/_/g, " ")}.`);
+      inputController.lastLogged = result.reason;
+    }
+  }
+  if (result.ok) {
+    inputController.lastLogged = "";
+  }
+  return result;
 });
 
 ipcMain.handle("capture:source", async () => {
@@ -514,6 +591,8 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => {
+  inputController.clearSession();
+  Promise.resolve(hostInput.stop()).catch(() => {});
   if (client) {
     client.close();
   }

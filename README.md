@@ -1,8 +1,8 @@
 # FineDesk
 
-FineDesk is a personal remote-access app for the owner's own Android phone and Windows PC. This repository currently contains the first runnable slice: private TLS signaling, PIN pairing, consent on the PC, and a live Windows screen on the phone.
+FineDesk is a personal remote-access app for the owner's own Android phone and Windows PC. This repository currently contains pairing, consent, live Windows screen view, and consented mouse and keyboard control from the phone.
 
-This slice does not include remote mouse or keyboard, phone-as-host capture, phone-to-phone sessions, files, clipboard, or ring.
+This build does not include phone-as-host capture, phone-to-phone sessions, files, clipboard, or ring.
 
 ## What you need
 
@@ -54,12 +54,15 @@ Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone. The ap
 
 Unpair on either device to drop the stored peer key.
 
-## View the PC screen
+## View and control the PC
 
-1. On the phone, choose **View PC screen**.
-2. On the PC, choose **Allow** or **Deny**. Deny starts no capture.
+1. On the phone, choose **View and control PC**.
+2. On the PC, choose **Allow** or **Deny**. Deny starts no capture and no input.
 3. After Allow, the phone shows the live PC screen.
-4. Choose **Stop** on the phone or the PC to end the session.
+4. Tap, drag, hold for right-click, scroll with two fingers, and type with the on-screen keys.
+5. Choose **Stop** on the phone or the PC to end the session.
+
+Remote input works only while that consented session is active. FineDesk does not control the Windows lock screen, UAC prompts, or password fields. Unlock and credential entry stay on the PC.
 
 A new session asks for Allow again.
 

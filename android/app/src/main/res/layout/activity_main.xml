@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="View a paired Windows PC after PIN pairing and Allow."
+            android:text="View and control a paired Windows PC after PIN pairing and Allow."
             android:textColor="#93A0B3" />
 
         <TextView

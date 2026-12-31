@@ -1,6 +1,6 @@
 # FineDesk protocol (finedesk/1)
 
-FineDesk clients meet at a private signaling service over TLS 1.2 or newer. Screen video travels on WebRTC after pairing and consent. Signaling never carries screen frames.
+FineDesk clients meet at a private signaling service over TLS 1.2 or newer. Screen video travels on WebRTC after pairing and consent. Signaling never carries screen frames or input events.
 
 Default LAN port: `47831`. URL form: `wss://<host>:47831/signal`.
 
@@ -40,7 +40,7 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `pair_complete` | server to both | Trust may be stored |
 | `unpair` | either | Drop the pair |
 | `presence` | server to paired peers | Online or offline |
-| `session_request` | viewer to host | Ask to view the screen |
+| `session_request` | viewer to host | Ask to view, and optionally control, the PC |
 | `session_consent` | host to viewer | `allow` or `deny` |
 | `session_offer` | viewer to host | Signed WebRTC SDP offer |
 | `session_answer` | host to viewer | Signed WebRTC SDP answer |
@@ -48,7 +48,7 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `session_end` | both | Stop or failure reason |
 | `error` | server to client | Clear failure |
 
-This first slice allows only the `view_screen` session action.
+Session actions are `view_screen` and optional `control_input`. A request must include `view_screen`. Files, clipboard, and ring stay unimplemented.
 
 ## Pairing PIN proof
 
@@ -65,6 +65,18 @@ Roles are `host` and `viewer`. Pairing continues only after both proofs verify a
 ## SDP wrapping
 
 `session_offer` and `session_answer` include `sdpSig`, an Ed25519 signature over SHA-256 of the SDP text. A signaling relay cannot change media keys without detection.
+
+## Input data channel
+
+After Allow, the phone opens WebRTC data channel `input`. Events are JSON objects with `v: 1` and a `kind`:
+
+- `pointer` — `action` `move`, `down`, or `up`; `button` `left`, `right`, or `middle`; `x` and `y` in 0..1 of the captured screen
+- `wheel` — `x`, `y`, `dx`, `dy`
+- `key` — `action` `down` or `up`; named key or a single character; optional `ctrl`, `alt`, `shift`, `meta`
+- `text` — a short Unicode string
+- `release` — liftButtons and modifiers
+
+The Windows host injects those events only while the consented session is active and `control_input` was allowed. Signaling does not carry input.
 
 ## Invitation
 

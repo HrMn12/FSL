@@ -161,6 +161,42 @@ describe("FineDesk private signaling", () => {
     });
     await host.wait((message) => message.type === "session_end");
 
+    const controlSession = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: controlSession, actions: ["view_screen", "control_input"] },
+    });
+    const controlAsk = await host.wait((message) => message.type === "session_request" && message.body.sessionId === controlSession);
+    assert.deepEqual(controlAsk.body.actions, ["view_screen", "control_input"]);
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId: controlSession, sdp: "v=0", sdpSig: "nope" },
+    });
+    const controlBlocked = await viewer.wait((message) => message.type === "error");
+    assert.equal(controlBlocked.body.code, "consent_required");
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId: controlSession, decision: "allow", actions: ["view_screen", "control_input"] },
+    });
+    await viewer.wait((message) => message.type === "session_consent" && message.body.sessionId === controlSession);
+    viewer.send({
+      type: "session_end",
+      to: host.identity.deviceId,
+      body: { sessionId: controlSession, reason: "viewer_stop" },
+    });
+    await host.wait((message) => message.type === "session_end" && message.body.sessionId === controlSession);
+
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: randomId(), actions: ["view_screen", "files"] },
+    });
+    const unsupported = await viewer.wait((message) => message.type === "error");
+    assert.equal(unsupported.body.code, "unsupported_action");
+
     host.send({ type: "unpair", to: viewer.identity.deviceId, body: { peerId: viewer.identity.deviceId } });
     await host.wait((message) => message.type === "unpaired");
     await viewer.wait((message) => message.type === "unpaired");

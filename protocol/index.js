@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("crypto");
+const input = require("./input");
 
 const PROTOCOL_VERSION = 1;
 const PROTOCOL_NAME = "finedesk/1";
@@ -224,4 +225,10 @@ module.exports = {
   parseInviteUri,
   b64,
   fromB64,
+  INPUT_CHANNEL: input.INPUT_CHANNEL,
+  ACTION_VIEW: input.ACTION_VIEW,
+  ACTION_CONTROL: input.ACTION_CONTROL,
+  normalizeSessionActions: input.normalizeSessionActions,
+  sessionAllowsControl: input.sessionAllowsControl,
+  validateInputEvent: input.validateInputEvent,
 };
