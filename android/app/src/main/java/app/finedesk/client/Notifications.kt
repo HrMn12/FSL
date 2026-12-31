@@ -11,10 +11,12 @@ import android.os.Build
 object Notifications {
     const val SIGNAL_CHANNEL = "finedesk_ready"
     const val CAPTURE_CHANNEL = "finedesk_capture"
+    const val RING_CHANNEL = "finedesk_ring"
     const val SIGNAL_ID = 41
     const val CAPTURE_ID = 42
     const val DATA_CHANNEL = "finedesk_data"
     const val DATA_ID = 43
+    const val RING_ID = 44
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -26,6 +28,9 @@ object Notifications {
         )
         manager.createNotificationChannel(
             NotificationChannel(DATA_CHANNEL, "FineDesk files and clipboard", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(RING_CHANNEL, "FineDesk ring", NotificationManager.IMPORTANCE_HIGH),
         )
     }
 
@@ -45,7 +50,7 @@ object Notifications {
         )
         return Notification.Builder(context, SIGNAL_CHANNEL)
             .setContentTitle("FineDesk is ready")
-            .setContentText("A paired device can ask to view this phone. Sessions still need Allow.")
+            .setContentText("A paired device can ask to view or ring this phone. Sessions still need Allow.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(open)
             .setOngoing(true)
@@ -97,6 +102,32 @@ object Notifications {
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(open)
             .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .build()
+    }
+
+    fun ring(context: Context, peerName: String): Notification {
+        ensureChannels(context)
+        val open = PendingIntent.getActivity(
+            context,
+            7,
+            RingActivity.intent(context, peerName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getBroadcast(
+            context,
+            8,
+            Intent(SessionStopReceiver.ACTION).setPackage(context.packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(context, RING_CHANNEL)
+            .setContentTitle("FineDesk is ringing")
+            .setContentText("$peerName is ringing this phone. Stop, or press a volume key.")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_ALARM)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
     }

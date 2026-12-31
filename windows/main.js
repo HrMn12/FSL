@@ -22,6 +22,7 @@ const {
   sessionAllowsClipboard,
   sessionHasView,
   sessionIsDataOnly,
+  sessionIsRing,
   ACTION_VIEW,
 } = require("../protocol");
 const { startSignaling } = require("../signaling/server");
@@ -119,6 +120,7 @@ function snapshot() {
           files: Boolean(pendingViewer.files),
           clipboard: Boolean(pendingViewer.clipboard),
           view: pendingViewer.view !== false,
+          ring: Boolean(pendingViewer.ring),
         }
       : null,
     activeViewer: activeViewer
@@ -129,6 +131,7 @@ function snapshot() {
           files: Boolean(activeViewer.files),
           clipboard: Boolean(activeViewer.clipboard),
           view: activeViewer.view !== false,
+          ring: Boolean(activeViewer.ring),
         }
       : null,
     shareFolder,
@@ -383,6 +386,15 @@ function handleSessionRequest(message) {
     });
     return;
   }
+  if (sessionIsRing(actions)) {
+    client.send({
+      type: "session_end",
+      to: message.from,
+      body: { sessionId: message.body.sessionId, reason: "ring_not_available" },
+    });
+    log("Refused a ring request. This PC cannot be rung.");
+    return;
+  }
   pendingSession = {
     sessionId: message.body.sessionId,
     deviceId: message.from,
@@ -414,7 +426,11 @@ function handleSessionConsent(message) {
     return;
   }
   if (message.body.decision === "deny") {
-    log(`${pendingViewer.name} denied the session. No capture or transfer started.`);
+    log(
+      pendingViewer.ring
+        ? `${pendingViewer.name} denied the ring. No session started.`
+        : `${pendingViewer.name} denied the session. No capture or transfer started.`
+    );
     pendingViewer = null;
     emit({ type: "viewer-stop" });
     pushState();
@@ -425,6 +441,11 @@ function handleSessionConsent(message) {
   }
   activeViewer = { ...pendingViewer, answerSet: false };
   pendingViewer = null;
+  if (activeViewer.ring) {
+    log(`${activeViewer.name} allowed the ring.`);
+    pushState();
+    return;
+  }
   if (sessionAllowsFiles(activeViewer.actions) || sessionAllowsClipboard(activeViewer.actions)) {
     shareSession.start({ folder: shareFolder, actions: activeViewer.actions });
   }
@@ -448,6 +469,11 @@ function handleSessionConsent(message) {
 
 function handleSessionAnswer(message) {
   if (!activeViewer || activeViewer.sessionId !== message.body.sessionId || activeViewer.deviceId !== message.from) {
+    return;
+  }
+  if (activeViewer.ring) {
+    log("Ignored a screen answer during a ring session.");
+    endViewer("unexpected_media", true);
     return;
   }
   const peer = store.loadTrust().peers.find((item) => item.deviceId === activeViewer.deviceId);
@@ -693,7 +719,7 @@ ipcMain.handle("session:deny", () => {
 });
 
 ipcMain.handle("session:stop", () => {
-  log("Stopped the screen session on this PC.");
+  log("Stopped the session on this PC.");
   endSession(activeViewer || pendingViewer ? "viewer_stop" : "host_stop", true);
 });
 
@@ -720,6 +746,7 @@ ipcMain.handle("session:view-phone", (_event, payload) => {
     files: false,
     clipboard: false,
     view: true,
+    ring: false,
     actions,
   };
   client.send({
@@ -761,6 +788,7 @@ ipcMain.handle("session:share", (_event, payload) => {
     files,
     clipboard: clip,
     view: false,
+    ring: false,
     actions,
   };
   client.send({
@@ -769,6 +797,43 @@ ipcMain.handle("session:share", (_event, payload) => {
     body: { sessionId, actions },
   });
   log(`Asked ${peer.name} to allow ${describeActions(actions)}.`);
+  pushState();
+});
+
+ipcMain.handle("session:ring-phone", (_event, payload) => {
+  const deviceId = payload && payload.deviceId;
+  const peer = store.loadTrust().peers.find((item) => item.deviceId === deviceId);
+  if (!peer) {
+    throw new Error("Pair a phone before ringing it.");
+  }
+  if (peer.platform && peer.platform !== "android") {
+    throw new Error("Ring is only available for a paired phone or tablet.");
+  }
+  if (currentPeerSession()) {
+    throw new Error("Stop the current session first.");
+  }
+  const actions = ["ring"];
+  if (!sessionIsRing(actions)) {
+    throw new Error("That ring request is not allowed.");
+  }
+  const sessionId = randomId();
+  pendingViewer = {
+    sessionId,
+    deviceId: peer.deviceId,
+    name: peer.name,
+    control: false,
+    files: false,
+    clipboard: false,
+    view: false,
+    ring: true,
+    actions,
+  };
+  client.send({
+    type: "session_request",
+    to: peer.deviceId,
+    body: { sessionId, actions },
+  });
+  log(`Asked ${peer.name} to ring.`);
   pushState();
 });
 

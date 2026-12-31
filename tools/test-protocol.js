@@ -89,7 +89,19 @@ describe("FineDesk protocol", () => {
     assert.deepEqual(protocol.normalizeSessionActions(["files", "clipboard"]), ["files", "clipboard"]);
     assert.deepEqual(protocol.normalizeSessionActions(["view_screen", "files"]), ["view_screen", "files"]);
     assert.equal(protocol.normalizeSessionActions(["unlock"]), null);
-    assert.equal(protocol.normalizeSessionActions(["ring"]), null);
+    assert.deepEqual(protocol.normalizeSessionActions(["ring"]), ["ring"]);
     assert.equal(protocol.normalizeSessionActions([]), null);
+  });
+
+  it("accepts a ring-only session and rejects mixed or hidden ring actions", () => {
+    assert.deepEqual(protocol.normalizeSessionActions(["ring"]), ["ring"]);
+    assert.equal(protocol.sessionIsRing(["ring"]), true);
+    assert.equal(protocol.sessionIsRing(["view_screen"]), false);
+    assert.equal(protocol.sessionHasControl(["ring"]), false);
+    assert.equal(protocol.normalizeSessionActions(["view_screen", "ring"]), null);
+    assert.equal(protocol.normalizeSessionActions(["ring", "control"]), null);
+    assert.deepEqual(protocol.normalizeSessionActions(["clipboard"]), ["clipboard"]);
+    assert.deepEqual(protocol.normalizeSessionActions(["files"]), ["files"]);
+    assert.equal(protocol.normalizeSessionActions(["files", "ring"]), null);
   });
 });

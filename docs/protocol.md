@@ -40,7 +40,7 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `pair_complete` | server to both | Trust may be stored |
 | `unpair` | either | Drop the pair |
 | `presence` | server to paired peers | Online or offline |
-| `session_request` | viewer to host | Ask to view the screen, control it, browse files, or use clipboard |
+| `session_request` | viewer to host | Ask to view the screen, control it, browse files, use clipboard, or ring an Android phone |
 | `session_consent` | host to viewer | `allow` or `deny` |
 | `session_offer` | viewer to host | Signed WebRTC SDP offer |
 | `session_answer` | host to viewer | Signed WebRTC SDP answer |
@@ -48,9 +48,9 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `session_end` | both | Stop or failure reason |
 | `error` | server to client | Clear failure |
 
-Allowed session actions are `view_screen`, optional `control` for an Android host, optional `control_input` for a Windows host, `files`, and `clipboard`. A request must include `view_screen`, `files`, or `clipboard`. Control still requires `view_screen`. Ring stays unused. A locked phone may still show its lock screen; remote input is ignored while the keyguard is showing.
+Allowed session actions are `view_screen`, optional `control` for an Android host, optional `control_input` for a Windows host, `files`, and `clipboard`. A request must include `view_screen`, `files`, or `clipboard`, unless it is a ring-only request. Control still requires `view_screen`. A ring request is `["ring"]` only, and it may target an Android phone or tablet. Ring is not mixed with view, control, files, or clipboard. A locked phone may still show its lock screen; remote input is ignored while the keyguard is showing.
 
-Deny starts no capture, input, file transfer, or clipboard copy. An offer, answer, or ICE candidate before Allow is refused with `consent_required`.
+Deny starts no capture, input, file transfer, clipboard copy, or ring. An offer, answer, or ICE candidate before Allow is refused with `consent_required`. After Deny, signaling drops the session, so a later offer cannot start capture, input, or a hidden ring. After Allow, a ring session plays a local ring. Screen, input, file, and clipboard channels stay closed for that ring session.
 
 ## Pairing PIN proof
 

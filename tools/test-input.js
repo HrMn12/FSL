@@ -31,6 +31,8 @@ describe("FineDesk input protocol", () => {
     assert.equal(normalizeSessionActions(["control_input"]), null);
     assert.deepEqual(normalizeSessionActions(["view_screen", "files"]), ["view_screen", "files"]);
     assert.equal(normalizeSessionActions(["files", "control_input"]), null);
+    assert.deepEqual(normalizeSessionActions(["ring"]), ["ring"]);
+    assert.equal(normalizeSessionActions(["view_screen", "ring"]), null);
     assert.equal(sessionAllowsControl(["view_screen", "control_input"]), true);
     assert.equal(sessionAllowsControl(["view_screen"]), false);
   });

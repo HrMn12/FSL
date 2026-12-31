@@ -36,6 +36,8 @@ const els = {
   bannerText: document.getElementById("banner-text"),
   phoneViewer: document.getElementById("phone-viewer"),
   phoneVideo: document.getElementById("phone-video"),
+  ringPanel: document.getElementById("ring-panel"),
+  ringPanelCopy: document.getElementById("ring-panel-copy"),
   phoneKeys: document.getElementById("phone-keys"),
   viewerTitle: document.getElementById("viewer-title"),
   viewerStatus: document.getElementById("viewer-status"),
@@ -79,11 +81,15 @@ function render(snapshot) {
     clip.textContent = "Clipboard";
     clip.disabled = !peer.online;
     clip.onclick = () => requestShare(peer.deviceId, false, true);
+    const ring = document.createElement("button");
+    ring.textContent = "Ring phone";
+    ring.disabled = !peer.online || (peer.platform && peer.platform !== "android");
+    ring.onclick = () => requestRing(peer.deviceId);
     const button = document.createElement("button");
     button.className = "ghost";
     button.textContent = "Unpair";
     button.onclick = () => window.finedesk.unpair(peer.deviceId);
-    actions.append(view, control, files, clip, button);
+    actions.append(view, control, files, clip, ring, button);
     item.append(label, actions);
     els.peers.appendChild(item);
   }
@@ -124,30 +130,50 @@ function render(snapshot) {
       stopLocalCapture();
     }
   }
-  if ((snapshot.activeSession && !snapshot.activeSession.view) || (snapshot.activeViewer && !snapshot.activeViewer.view) || (snapshot.pendingViewer && !snapshot.pendingViewer.view)) {
+  const dataViewer = (snapshot.activeViewer && !snapshot.activeViewer.view && !snapshot.activeViewer.ring)
+    || (snapshot.pendingViewer && !snapshot.pendingViewer.view && !snapshot.pendingViewer.ring);
+  if ((snapshot.activeSession && !snapshot.activeSession.view) || dataViewer) {
     const session = snapshot.activeSession || snapshot.activeViewer || snapshot.pendingViewer;
     showSharePanel(session);
-    if (snapshot.pendingViewer && !snapshot.pendingViewer.view) {
+    if (snapshot.pendingViewer && !snapshot.pendingViewer.view && !snapshot.pendingViewer.ring) {
       setShareStatus(`Waiting for ${snapshot.pendingViewer.name} to Allow or Deny.`);
     }
   } else if (!snapshot.activeSession && !snapshot.activeViewer && !snapshot.pendingViewer) {
     hideSharePanel();
   }
-  if (snapshot.pendingViewer && snapshot.pendingViewer.view !== false) {
+  if (snapshot.pendingViewer && (snapshot.pendingViewer.view !== false || snapshot.pendingViewer.ring)) {
     els.phoneViewer.classList.remove("hidden");
     els.viewerTitle.textContent = snapshot.pendingViewer.name;
-    els.viewerStatus.textContent = `Waiting for ${snapshot.pendingViewer.name} to Allow or Deny.`;
-    els.phoneKeys.classList.toggle("hidden", !snapshot.pendingViewer.control);
-  } else if (snapshot.activeViewer && snapshot.activeViewer.view !== false) {
+    els.viewerStatus.textContent = snapshot.pendingViewer.ring
+      ? `Waiting for ${snapshot.pendingViewer.name} to Allow or Deny the ring.`
+      : `Waiting for ${snapshot.pendingViewer.name} to Allow or Deny.`;
+    els.phoneVideo.classList.toggle("hidden", Boolean(snapshot.pendingViewer.ring));
+    els.ringPanel.classList.toggle("hidden", !snapshot.pendingViewer.ring);
+    if (snapshot.pendingViewer.ring) {
+      els.ringPanelCopy.textContent = "The phone must Allow before it rings. Deny starts no ring and no hidden session.";
+    }
+    els.phoneKeys.classList.add("hidden");
+    if (!snapshot.pendingViewer.ring) {
+      els.phoneKeys.classList.toggle("hidden", !snapshot.pendingViewer.control);
+    }
+  } else if (snapshot.activeViewer && (snapshot.activeViewer.view !== false || snapshot.activeViewer.ring)) {
     els.phoneViewer.classList.remove("hidden");
     els.viewerTitle.textContent = snapshot.activeViewer.name;
-    if (!els.phoneVideo.srcObject) {
+    els.phoneVideo.classList.toggle("hidden", Boolean(snapshot.activeViewer.ring));
+    els.ringPanel.classList.toggle("hidden", !snapshot.activeViewer.ring);
+    if (snapshot.activeViewer.ring) {
+      els.viewerStatus.textContent = `${snapshot.activeViewer.name} is ringing. Stop here to cancel, or Stop on the phone.`;
+      els.ringPanelCopy.textContent = `${snapshot.activeViewer.name} allowed the ring. The phone plays a local alarm until Stop or a volume key.`;
+      els.phoneKeys.classList.add("hidden");
+    } else if (!els.phoneVideo.srcObject) {
       els.viewerStatus.textContent = `${snapshot.activeViewer.name} allowed the session. Waiting for the phone screen.`;
+      els.phoneKeys.classList.toggle("hidden", !snapshot.activeViewer.control);
     }
-    els.phoneKeys.classList.toggle("hidden", !snapshot.activeViewer.control);
-    state.control = Boolean(snapshot.activeViewer.control);
+    state.control = Boolean(snapshot.activeViewer.control) && !snapshot.activeViewer.ring;
   } else if (!state.viewer) {
     els.phoneViewer.classList.add("hidden");
+    els.phoneVideo.classList.remove("hidden");
+    els.ringPanel.classList.add("hidden");
   }
 }
 
@@ -188,6 +214,14 @@ async function requestPhone(deviceId, control) {
 async function requestShare(deviceId, files, clipboard) {
   try {
     await window.finedesk.shareSession({ deviceId, files, clipboard });
+  } catch (error) {
+    alert(error.message || String(error));
+  }
+}
+
+async function requestRing(deviceId) {
+  try {
+    await window.finedesk.ringPhone({ deviceId });
   } catch (error) {
     alert(error.message || String(error));
   }

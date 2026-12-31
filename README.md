@@ -1,8 +1,6 @@
 # FineDesk
 
-FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, phone-to-phone or phone-to-tablet view and control, consented file browse and transfer, and explicit clipboard Copy and Paste.
-
-This build does not include ring.
+FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, phone-to-phone or phone-to-tablet view and control, consented file browse and transfer, explicit clipboard Copy and Paste, and ring-the-phone.
 
 ## What you need
 
@@ -99,6 +97,16 @@ A tablet uses the same steps as a phone.
 5. After Allow for clipboard, choose **Copy** on the sending device. The receiving device holds the text until you choose **Paste**. On Android, Copy and Paste use a focused FineDesk screen because the platform requires the app to be in front.
 
 Stop on either device ends the files or clipboard session.
+
+## Ring the phone
+
+1. Pair the phone or tablet with a PC, or with another phone or tablet.
+2. On the requesting device, choose **Ring phone** or **Ring** for that Android device.
+3. On the phone, choose **Allow** or **Deny**. Deny starts no ring and no hidden session.
+4. After Allow, the phone shows a loud ring screen and plays a local alarm sound.
+5. Choose **Stop** on the phone, press a volume key, or choose **Stop** on the requesting device.
+
+Ring is not offered toward the PC. A ring Allow does not start screen capture.
 
 ## Protocol and security
 
