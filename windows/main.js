@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, desktopCapturer, ipcMain, safeStorage } = require("electron");
+const { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, safeStorage } = require("electron");
 const os = require("os");
 const path = require("path");
 const QRCode = require("qrcode");
@@ -18,6 +18,10 @@ const {
   verifyEnvelope,
   normalizeSessionActions,
   sessionAllowsControl,
+  sessionAllowsFiles,
+  sessionAllowsClipboard,
+  sessionHasView,
+  sessionIsDataOnly,
   ACTION_VIEW,
 } = require("../protocol");
 const { startSignaling } = require("../signaling/server");
@@ -26,6 +30,7 @@ const store = require("./src/store");
 const { SignalClient } = require("./src/signal-client");
 const { InputController } = require("./src/input-controller");
 const { createHostInput } = require("./src/host-input");
+const { ShareSession } = require("./src/share-session");
 
 let mainWindow = null;
 let signaling = null;
@@ -46,6 +51,8 @@ const inputController = new InputController({
   injector: hostInput.injector,
   probe: hostInput.probe,
 });
+const shareSession = new ShareSession();
+let shareFolder = "";
 
 function log(line) {
   const stamp = new Date().toLocaleTimeString();
@@ -88,6 +95,9 @@ function snapshot() {
           sessionId: pendingSession.sessionId,
           actions: pendingSession.actions,
           control: sessionAllowsControl(pendingSession.actions),
+          files: sessionAllowsFiles(pendingSession.actions),
+          clipboard: sessionAllowsClipboard(pendingSession.actions),
+          view: sessionHasView(pendingSession.actions),
         }
       : null,
     activeSession: activeSession
@@ -96,14 +106,33 @@ function snapshot() {
           sessionId: activeSession.sessionId,
           actions: activeSession.actions,
           control: sessionAllowsControl(activeSession.actions),
+          files: sessionAllowsFiles(activeSession.actions),
+          clipboard: sessionAllowsClipboard(activeSession.actions),
+          view: sessionHasView(activeSession.actions),
         }
       : null,
     pendingViewer: pendingViewer
-      ? { name: pendingViewer.name, sessionId: pendingViewer.sessionId, control: pendingViewer.control }
+      ? {
+          name: pendingViewer.name,
+          sessionId: pendingViewer.sessionId,
+          control: pendingViewer.control,
+          files: Boolean(pendingViewer.files),
+          clipboard: Boolean(pendingViewer.clipboard),
+          view: pendingViewer.view !== false,
+        }
       : null,
     activeViewer: activeViewer
-      ? { name: activeViewer.name, sessionId: activeViewer.sessionId, control: activeViewer.control }
+      ? {
+          name: activeViewer.name,
+          sessionId: activeViewer.sessionId,
+          control: activeViewer.control,
+          files: Boolean(activeViewer.files),
+          clipboard: Boolean(activeViewer.clipboard),
+          view: activeViewer.view !== false,
+        }
       : null,
+    shareFolder,
+    pendingClipboard: shareSession.pendingClipboard(),
     log: logLines,
   };
 }
@@ -138,6 +167,7 @@ function createWindow() {
 
 async function boot() {
   identity = store.loadIdentity(safeStorage);
+  shareFolder = store.loadSettings().shareFolder;
   const dataDir = path.join(store.dataRoot(), "signaling");
   signaling = await startSignaling({
     dataDir,
@@ -359,12 +389,24 @@ function handleSessionRequest(message) {
     name: peerName(message.from),
     actions,
   };
-  log(
-    sessionAllowsControl(actions)
-      ? `${pendingSession.name} asked to view and control this PC.`
-      : `${pendingSession.name} asked to view this screen.`
-  );
+  log(`${pendingSession.name} asked to ${describeActions(actions)} on this PC.`);
   pushState();
+}
+
+function describeActions(actions) {
+  const parts = [];
+  if (sessionHasView(actions) && sessionAllowsControl(actions)) {
+    parts.push("view and control");
+  } else if (sessionHasView(actions)) {
+    parts.push("view this screen");
+  }
+  if (sessionAllowsFiles(actions)) {
+    parts.push("browse and transfer files");
+  }
+  if (sessionAllowsClipboard(actions)) {
+    parts.push("copy or paste clipboard text");
+  }
+  return parts.join(", ") || "start a session";
 }
 
 function handleSessionConsent(message) {
@@ -372,7 +414,7 @@ function handleSessionConsent(message) {
     return;
   }
   if (message.body.decision === "deny") {
-    log(`${pendingViewer.name} denied the phone session.`);
+    log(`${pendingViewer.name} denied the session. No capture or transfer started.`);
     pendingViewer = null;
     emit({ type: "viewer-stop" });
     pushState();
@@ -383,8 +425,24 @@ function handleSessionConsent(message) {
   }
   activeViewer = { ...pendingViewer, answerSet: false };
   pendingViewer = null;
-  log(`${activeViewer.name} allowed the phone session. Waiting for the Android capture prompt.`);
-  emit({ type: "viewer-start", session: { name: activeViewer.name, control: activeViewer.control } });
+  if (sessionAllowsFiles(activeViewer.actions) || sessionAllowsClipboard(activeViewer.actions)) {
+    shareSession.start({ folder: shareFolder, actions: activeViewer.actions });
+  }
+  if (sessionHasView(activeViewer.actions)) {
+    log(`${activeViewer.name} allowed the phone session. Waiting for the Android capture prompt.`);
+  } else {
+    log(`${activeViewer.name} allowed files or clipboard.`);
+  }
+  emit({
+    type: "viewer-start",
+    session: {
+      name: activeViewer.name,
+      control: activeViewer.control,
+      files: Boolean(activeViewer.files),
+      clipboard: Boolean(activeViewer.clipboard),
+      view: activeViewer.view !== false,
+    },
+  });
   pushState();
 }
 
@@ -415,7 +473,14 @@ function handleSessionOffer(message) {
     endSession("bad_sdp", true);
     return;
   }
-  pendingOffer = { sdp: message.body.sdp, iceQueue: iceQueue.splice(0, iceQueue.length) };
+  pendingOffer = {
+    sdp: message.body.sdp,
+    iceQueue: iceQueue.splice(0, iceQueue.length),
+    actions: activeSession.actions,
+    view: sessionHasView(activeSession.actions),
+    files: sessionAllowsFiles(activeSession.actions),
+    clipboard: sessionAllowsClipboard(activeSession.actions),
+  };
   emit({ type: "rtc-offer", offer: pendingOffer });
 }
 
@@ -460,6 +525,7 @@ function endViewer(reason, notifyPeer) {
   pendingViewer = null;
   activeViewer = null;
   iceQueue.length = 0;
+  shareSession.stop();
   emit({ type: "viewer-stop" });
   pushState();
 }
@@ -485,6 +551,7 @@ function endSession(reason, notifyPeer) {
   activeSession = null;
   pendingOffer = null;
   iceQueue.length = 0;
+  shareSession.stop();
   inputController.clearSession();
   Promise.resolve(inputController.release())
     .then(() => hostInput.stop())
@@ -577,6 +644,9 @@ ipcMain.handle("session:allow", async () => {
     actions: activeSession.actions,
     active: true,
   });
+  if (sessionAllowsFiles(activeSession.actions) || sessionAllowsClipboard(activeSession.actions)) {
+    shareSession.start({ folder: shareFolder, actions: activeSession.actions });
+  }
   if (sessionAllowsControl(activeSession.actions)) {
     try {
       await hostInput.start();
@@ -593,11 +663,17 @@ ipcMain.handle("session:allow", async () => {
       actions: activeSession.actions,
     },
   });
-  log(
-    sessionAllowsControl(activeSession.actions)
-      ? `Allowed screen view and control for ${activeSession.name}.`
-      : `Allowed screen view for ${activeSession.name}.`
-  );
+  log(`Allowed ${describeActions(activeSession.actions)} for ${activeSession.name}.`);
+  if (sessionIsDataOnly(activeSession.actions)) {
+    emit({
+      type: "share-host",
+      session: {
+        name: activeSession.name,
+        files: sessionAllowsFiles(activeSession.actions),
+        clipboard: sessionAllowsClipboard(activeSession.actions),
+      },
+    });
+  }
   pushState();
 });
 
@@ -610,8 +686,9 @@ ipcMain.handle("session:deny", () => {
     to: pendingSession.deviceId,
     body: { sessionId: pendingSession.sessionId, decision: "deny" },
   });
-  log(`Denied screen view for ${pendingSession.name}.`);
+  log(`Denied the session for ${pendingSession.name}. No capture, input, file, or clipboard transfer started.`);
   pendingSession = null;
+  shareSession.stop();
   pushState();
 });
 
@@ -640,6 +717,10 @@ ipcMain.handle("session:view-phone", (_event, payload) => {
     deviceId: peer.deviceId,
     name: peer.name,
     control,
+    files: false,
+    clipboard: false,
+    view: true,
+    actions,
   };
   client.send({
     type: "session_request",
@@ -648,6 +729,80 @@ ipcMain.handle("session:view-phone", (_event, payload) => {
   });
   log(`Asked ${peer.name} to share the phone screen.`);
   pushState();
+});
+
+ipcMain.handle("session:share", (_event, payload) => {
+  const deviceId = payload && payload.deviceId;
+  const files = Boolean(payload && payload.files);
+  const clip = Boolean(payload && payload.clipboard);
+  const peer = store.loadTrust().peers.find((item) => item.deviceId === deviceId);
+  if (!peer) {
+    throw new Error("Pair a device before opening files or clipboard.");
+  }
+  if (currentPeerSession()) {
+    throw new Error("Stop the current session first.");
+  }
+  const actions = [];
+  if (files) {
+    actions.push("files");
+  }
+  if (clip) {
+    actions.push("clipboard");
+  }
+  if (!normalizeSessionActions(actions)) {
+    throw new Error("That files or clipboard session is not allowed.");
+  }
+  const sessionId = randomId();
+  pendingViewer = {
+    sessionId,
+    deviceId: peer.deviceId,
+    name: peer.name,
+    control: false,
+    files,
+    clipboard: clip,
+    view: false,
+    actions,
+  };
+  client.send({
+    type: "session_request",
+    to: peer.deviceId,
+    body: { sessionId, actions },
+  });
+  log(`Asked ${peer.name} to allow ${describeActions(actions)}.`);
+  pushState();
+});
+
+ipcMain.handle("folder:choose", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose the FineDesk folder",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (result.canceled || !result.filePaths[0]) {
+    return snapshot();
+  }
+  shareFolder = store.saveSettings({ shareFolder: result.filePaths[0] }).shareFolder;
+  shareSession.setFolder(shareFolder);
+  log(`Files will use ${shareFolder}.`);
+  pushState();
+  return snapshot();
+});
+
+ipcMain.handle("files:local-list", (_event, rel) => shareSession.listLocal(rel || ""));
+ipcMain.handle("files:list-remote", (_event, payload) => shareSession.listRemote(payload.id, payload.path || ""));
+ipcMain.handle("files:pull", (_event, payload) => shareSession.pullRemote(payload.id, payload.path));
+ipcMain.handle("files:push", (_event, payload) => shareSession.pushLocal(payload.id, payload.path, payload.dest || ""));
+ipcMain.handle("files:incoming", (_event, payload) => shareSession.handleFiles(payload));
+ipcMain.handle("clipboard:read", () => ({ text: clipboard.readText() || "" }));
+ipcMain.handle("clipboard:copy", (_event, payload) => shareSession.copyClipboard(payload.id, payload.text));
+ipcMain.handle("clipboard:incoming", (_event, payload) => shareSession.handleClipboard(payload));
+ipcMain.handle("clipboard:paste", () => {
+  const pasted = shareSession.pasteClipboard();
+  if (pasted.ok) {
+    clipboard.writeText(pasted.text);
+    log("Pasted clipboard text from the paired device.");
+    pushState();
+  }
+  return pasted;
 });
 
 ipcMain.handle("input:event", async (_event, payload) => {

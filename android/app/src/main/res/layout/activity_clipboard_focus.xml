@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#10151C"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Clipboard"
+        android:textColor="#E8EEF6"
+        android:textSize="24sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/clipFocusCopy"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="Android needs FineDesk in front before it can read or write the clipboard. Choose Copy or Paste."
+        android:textColor="#E8EEF6" />
+
+    <Button
+        android:id="@+id/clipFocusCopyButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="Copy" />
+
+    <Button
+        android:id="@+id/clipFocusPasteButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Paste" />
+
+    <Button
+        android:id="@+id/clipFocusClose"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Close" />
+</LinearLayout>

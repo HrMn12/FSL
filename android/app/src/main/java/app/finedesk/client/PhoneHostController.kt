@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.IceCandidate
 
@@ -13,7 +14,11 @@ data class PendingHostSession(
     val peerId: String,
     val peerName: String,
     val publicKey: String,
+    val actions: List<String>,
     val control: Boolean,
+    val view: Boolean,
+    val files: Boolean,
+    val clipboard: Boolean,
 )
 
 class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listener {
@@ -23,6 +28,12 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
     var sessionActive: Boolean = false
         private set
     var controlAllowed: Boolean = false
+        private set
+    var viewAllowed: Boolean = false
+        private set
+    var filesAllowed: Boolean = false
+        private set
+    var clipboardAllowed: Boolean = false
         private set
     var captureReady: Boolean = false
         private set
@@ -61,6 +72,9 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
         activePublicKey = request.publicKey
         activePeerName = request.peerName
         controlAllowed = request.control
+        viewAllowed = request.view
+        filesAllowed = request.files
+        clipboardAllowed = request.clipboard
         sessionActive = true
         captureReady = false
         app.signaling.send(
@@ -68,8 +82,13 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             request.peerId,
             JSONObject().put("sessionId", request.sessionId).put("decision", "allow"),
         )
-        app.log("Allowed ${request.peerName}. Showing the Android screen-share prompt.")
-        app.startActivity(CapturePermissionActivity.intent(app))
+        if (request.view) {
+            app.log("Allowed ${request.peerName}. Showing the Android screen-share prompt.")
+            app.startActivity(CapturePermissionActivity.intent(app))
+        } else {
+            app.log("Allowed files or clipboard for ${request.peerName}.")
+            app.startForegroundService(Intent(app, DataSessionService::class.java))
+        }
     }
 
     fun deny() {
@@ -80,7 +99,7 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             request.peerId,
             JSONObject().put("sessionId", request.sessionId).put("decision", "deny"),
         )
-        app.log("Denied a session from ${request.peerName}.")
+        app.log("Denied a session from ${request.peerName}. No capture or transfer started.")
     }
 
     fun onCaptureGranted(resultCode: Int, data: Intent) {
@@ -99,12 +118,13 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
     fun onCaptureStarted() {
         captureReady = true
         app.startActivity(Intent(app, HostSessionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        queuedOffer?.let {
-            queuedOffer = null
-            CaptureService.instance?.handleOffer(it)
-        }
-        queuedIce.forEach { CaptureService.instance?.addIce(it) }
-        queuedIce.clear()
+        flushQueued()
+    }
+
+    fun onDataSessionStarted() {
+        captureReady = true
+        app.startActivity(Intent(app, HostSessionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        flushQueued()
     }
 
     fun sendAnswer(sdp: String) {
@@ -139,6 +159,9 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
         pending = null
         sessionActive = false
         controlAllowed = false
+        viewAllowed = false
+        filesAllowed = false
+        clipboardAllowed = false
         captureReady = false
         sessionId = ""
         activePeerId = ""
@@ -148,6 +171,10 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
         queuedIce.clear()
         try {
             app.stopService(Intent(app, CaptureService::class.java))
+        } catch (_: Exception) {
+        }
+        try {
+            app.stopService(Intent(app, DataSessionService::class.java))
         } catch (_: Exception) {
         }
         if (notify) {
@@ -160,7 +187,7 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             } catch (_: Exception) {
             }
         }
-        app.log("Stopped sharing this phone.")
+        app.log("Stopped the session on this phone.")
     }
 
     override fun onOpen() {}
@@ -209,7 +236,7 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             app.log("Dropped a session request with a bad signature.")
             return
         }
-        val actions = Protocol.normalizeSessionActions(body.optJSONArray("actions"))
+        val actions = Protocol.normalizeSessionActions(body.optJSONArray("actions") ?: JSONArray())
         if (actions == null) {
             app.signaling.send(
                 "session_end",
@@ -231,9 +258,13 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             peerId = from,
             peerName = peer.name,
             publicKey = peer.publicKey,
+            actions = actions,
             control = Protocol.sessionHasControl(actions),
+            view = Protocol.sessionHasView(actions),
+            files = Protocol.sessionAllowsFiles(actions),
+            clipboard = Protocol.sessionAllowsClipboard(actions),
         )
-        app.log("${peer.name} asked to view this phone.")
+        app.log("${peer.name} asked to start a session on this phone.")
         showConsent()
     }
 
@@ -247,21 +278,50 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             return
         }
         val sdp = body.getString("sdp")
-        if (!captureReady || CaptureService.instance == null) {
+        if (!captureReady || !rtcReady()) {
             queuedOffer = sdp
             return
         }
-        CaptureService.instance?.handleOffer(sdp)
+        deliverOffer(sdp)
     }
 
     private fun onIce(from: String, body: JSONObject) {
         if (!sessionActive || from != activePeerId || body.optString("sessionId") != sessionId) return
         val candidate = IceCandidate(body.optString("sdpMid"), body.optInt("sdpMLineIndex"), body.getString("candidate"))
-        if (!captureReady || CaptureService.instance == null) {
+        if (!captureReady || !rtcReady()) {
             queuedIce.add(candidate)
             return
         }
-        CaptureService.instance?.addIce(candidate)
+        deliverIce(candidate)
+    }
+
+    private fun rtcReady(): Boolean {
+        return if (viewAllowed) CaptureService.instance != null else DataSessionService.instance != null
+    }
+
+    private fun deliverOffer(sdp: String) {
+        if (viewAllowed) {
+            CaptureService.instance?.handleOffer(sdp)
+        } else {
+            DataSessionService.instance?.handleOffer(sdp)
+        }
+    }
+
+    private fun deliverIce(candidate: IceCandidate) {
+        if (viewAllowed) {
+            CaptureService.instance?.addIce(candidate)
+        } else {
+            DataSessionService.instance?.addIce(candidate)
+        }
+    }
+
+    private fun flushQueued() {
+        queuedOffer?.let {
+            queuedOffer = null
+            deliverOffer(it)
+        }
+        queuedIce.forEach { deliverIce(it) }
+        queuedIce.clear()
     }
 
     private fun showConsent() {

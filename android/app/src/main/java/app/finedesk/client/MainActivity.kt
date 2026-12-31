@@ -5,11 +5,19 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity(), SignalingClient.Listener {
     private val app: FineDeskApp get() = FineDeskApp.instance
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            app.folder.saveTree(uri)
+            app.log("Files will use the chosen folder.")
+            render()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -21,6 +29,7 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
             startActivity(Intent(this, InviteActivity::class.java))
         }
         findViewById<Button>(R.id.inputButton).setOnClickListener { app.host.openAccessibilitySettings(this) }
+        findViewById<Button>(R.id.folderButton).setOnClickListener { folderPicker.launch(null) }
         app.signaling.addListener(this)
         Notifications.requestPermissionIfNeeded(this)
         render()
@@ -47,6 +56,15 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
         if (!app.signaling.isConnectedTo(url, pin)) {
             app.signaling.connect(url, pin)
         }
+    }
+
+    private fun startShare(peer: TrustedPeer, files: Boolean, clipboard: Boolean) {
+        startActivity(
+            Intent(this, FilesActivity::class.java)
+                .putExtra(FilesActivity.EXTRA_DEVICE_ID, peer.deviceId)
+                .putExtra(FilesActivity.EXTRA_FILES, files)
+                .putExtra(FilesActivity.EXTRA_CLIPBOARD, clipboard),
+        )
     }
 
     private fun startView(peer: TrustedPeer, control: Boolean) {
@@ -97,11 +115,20 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
             control.text = "View and control ${peer.name}"
             control.setOnClickListener { startView(peer, true) }
             actions.addView(control)
+            val files = Button(this)
+            files.text = "Files ${peer.name}"
+            files.setOnClickListener { startShare(peer, files = true, clipboard = false) }
+            actions.addView(files)
+            val clipboard = Button(this)
+            clipboard.text = "Clipboard ${peer.name}"
+            clipboard.setOnClickListener { startShare(peer, files = false, clipboard = true) }
+            actions.addView(clipboard)
             val unpair = Button(this)
             unpair.text = "Unpair ${peer.name}"
             unpair.setOnClickListener { unpair(peer) }
             actions.addView(unpair)
         }
+        findViewById<TextView>(R.id.folderText).text = "Files folder: ${app.folder.label()}"
         findViewById<TextView>(R.id.logText).text = app.logLines.joinToString("\n")
     }
 

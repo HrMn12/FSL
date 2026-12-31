@@ -9,6 +9,7 @@ const state = {
   pointerDown: false,
   inputChannel: null,
 };
+window.fineDeskAppState = state;
 
 const els = {
   conn: document.getElementById("conn"),
@@ -17,6 +18,7 @@ const els = {
   fingerprint: document.getElementById("fingerprint"),
   signalUrl: document.getElementById("signal-url"),
   certPin: document.getElementById("cert-pin"),
+  shareFolder: document.getElementById("share-folder"),
   pin: document.getElementById("pin"),
   createInvite: document.getElementById("create-invite"),
   cancelInvite: document.getElementById("cancel-invite"),
@@ -46,6 +48,7 @@ function render(snapshot) {
   els.fingerprint.textContent = snapshot.identity.fingerprint;
   els.signalUrl.textContent = snapshot.signalingUrl || "—";
   els.certPin.textContent = snapshot.certPin || "—";
+  els.shareFolder.textContent = snapshot.shareFolder || "—";
   els.peers.innerHTML = "";
   if (!snapshot.peers.length) {
     const empty = document.createElement("li");
@@ -66,11 +69,21 @@ function render(snapshot) {
     control.textContent = "View and control";
     control.disabled = !peer.online;
     control.onclick = () => requestPhone(peer.deviceId, true);
+    const files = document.createElement("button");
+    files.className = "ghost";
+    files.textContent = "Files";
+    files.disabled = !peer.online;
+    files.onclick = () => requestShare(peer.deviceId, true, false);
+    const clip = document.createElement("button");
+    clip.className = "ghost";
+    clip.textContent = "Clipboard";
+    clip.disabled = !peer.online;
+    clip.onclick = () => requestShare(peer.deviceId, false, true);
     const button = document.createElement("button");
     button.className = "ghost";
     button.textContent = "Unpair";
     button.onclick = () => window.finedesk.unpair(peer.deviceId);
-    actions.append(view, control, button);
+    actions.append(view, control, files, clip, button);
     item.append(label, actions);
     els.peers.appendChild(item);
   }
@@ -98,29 +111,34 @@ function render(snapshot) {
   }
   if (snapshot.pendingSession) {
     els.consentModal.classList.remove("hidden");
-    els.consentCopy.textContent = snapshot.pendingSession.control
-      ? `${snapshot.pendingSession.name} asks to view and control this PC. Mouse and keyboard work only while this session is allowed. The lock screen, UAC, and password fields stay local.`
-      : `${snapshot.pendingSession.name} asks to view this PC screen.`;
+    els.consentCopy.textContent = consentText(snapshot.pendingSession);
   } else {
     els.consentModal.classList.add("hidden");
   }
   if (snapshot.activeSession) {
     els.banner.classList.remove("hidden");
-    els.bannerText.textContent = snapshot.activeSession.control
-      ? `${snapshot.activeSession.name} is viewing and controlling this PC.`
-      : `${snapshot.activeSession.name} is viewing this screen.`;
+    els.bannerText.textContent = bannerText(snapshot.activeSession);
   } else {
     els.banner.classList.add("hidden");
     if (!snapshot.activeViewer) {
       stopLocalCapture();
     }
   }
-  if (snapshot.pendingViewer) {
+  if ((snapshot.activeSession && !snapshot.activeSession.view) || (snapshot.activeViewer && !snapshot.activeViewer.view) || (snapshot.pendingViewer && !snapshot.pendingViewer.view)) {
+    const session = snapshot.activeSession || snapshot.activeViewer || snapshot.pendingViewer;
+    showSharePanel(session);
+    if (snapshot.pendingViewer && !snapshot.pendingViewer.view) {
+      setShareStatus(`Waiting for ${snapshot.pendingViewer.name} to Allow or Deny.`);
+    }
+  } else if (!snapshot.activeSession && !snapshot.activeViewer && !snapshot.pendingViewer) {
+    hideSharePanel();
+  }
+  if (snapshot.pendingViewer && snapshot.pendingViewer.view !== false) {
     els.phoneViewer.classList.remove("hidden");
     els.viewerTitle.textContent = snapshot.pendingViewer.name;
     els.viewerStatus.textContent = `Waiting for ${snapshot.pendingViewer.name} to Allow or Deny.`;
     els.phoneKeys.classList.toggle("hidden", !snapshot.pendingViewer.control);
-  } else if (snapshot.activeViewer) {
+  } else if (snapshot.activeViewer && snapshot.activeViewer.view !== false) {
     els.phoneViewer.classList.remove("hidden");
     els.viewerTitle.textContent = snapshot.activeViewer.name;
     if (!els.phoneVideo.srcObject) {
@@ -133,6 +151,32 @@ function render(snapshot) {
   }
 }
 
+function consentText(session) {
+  const parts = [];
+  if (session.view && session.control) {
+    parts.push("view and control this PC. Mouse and keyboard work only while this session is allowed. The lock screen, UAC, and password fields stay local");
+  } else if (session.view) {
+    parts.push("view this PC screen");
+  }
+  if (session.files) {
+    parts.push("browse and transfer files in the chosen folder");
+  }
+  if (session.clipboard) {
+    parts.push("send clipboard text that this PC pastes only after an explicit Paste");
+  }
+  return `${session.name} asks to ${parts.join(", ") || "start a session"}. Deny starts no transfer.`;
+}
+
+function bannerText(session) {
+  if (session.view && session.control) {
+    return `${session.name} is viewing and controlling this PC.`;
+  }
+  if (session.view) {
+    return `${session.name} is viewing this screen.`;
+  }
+  return `${session.name} is using files or clipboard on this PC.`;
+}
+
 async function requestPhone(deviceId, control) {
   try {
     await window.finedesk.viewPhone({ deviceId, control });
@@ -141,7 +185,19 @@ async function requestPhone(deviceId, control) {
   }
 }
 
+async function requestShare(deviceId, files, clipboard) {
+  try {
+    await window.finedesk.shareSession({ deviceId, files, clipboard });
+  } catch (error) {
+    alert(error.message || String(error));
+  }
+}
+
 async function startHostRtc(offer) {
+  if (offer && offer.view === false) {
+    await startHostDataRtc(offer);
+    return;
+  }
   stopLocalCapture();
   const source = await window.finedesk.getDesktopSource();
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -160,7 +216,14 @@ async function startHostRtc(offer) {
   stream.getTracks().forEach((track) => pc.addTrack(track, stream));
   pc.ondatachannel = (event) => {
     const channel = event.channel;
-    if (!channel || channel.label !== "input") {
+    if (!channel) {
+      return;
+    }
+    if (channel.label === "files" || channel.label === "clipboard") {
+      bindChannel(channel);
+      return;
+    }
+    if (channel.label !== "input") {
       return;
     }
     state.inputChannel = channel;
@@ -191,6 +254,7 @@ async function startHostRtc(offer) {
 }
 
 function stopLocalCapture() {
+  hideSharePanel();
   if (state.inputChannel) {
     try {
       state.inputChannel.close();
@@ -228,6 +292,10 @@ function stopPhoneViewer() {
 }
 
 async function startPhoneViewer(session) {
+  if (session && session.view === false) {
+    await startShareViewer(session);
+    return;
+  }
   stopPhoneViewer();
   const pc = new RTCPeerConnection({ iceServers: [] });
   pc.addTransceiver("video", { direction: "recvonly" });
@@ -363,6 +431,13 @@ window.finedesk.onEvent(async (event) => {
       alert(`Could not start the phone viewer: ${error.message || error}`);
     }
   }
+  if (event.type === "rtc-ice" && state.viewer && document.getElementById("share-panel") && !document.getElementById("share-panel").classList.contains("hidden")) {
+    try {
+      await state.viewer.addIceCandidate(event.candidate);
+    } catch {
+      /* ignore late candidates */
+    }
+  }
   if (event.type === "rtc-answer" && state.viewer) {
     try {
       await state.viewer.setRemoteDescription({ type: "answer", sdp: event.answer.sdp });
@@ -385,7 +460,12 @@ window.finedesk.onEvent(async (event) => {
   }
   if (event.type === "viewer-stop") {
     stopPhoneViewer();
+    stopShareViewer();
     els.phoneViewer.classList.add("hidden");
+  }
+  if (event.type === "share-host") {
+    showSharePanel(event.session);
+    setShareStatus("Allowed. Waiting for the files or clipboard channel.");
   }
 });
 

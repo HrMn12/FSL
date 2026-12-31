@@ -22,6 +22,21 @@
         android:textColor="#93A0B3" />
 
     <Button
+        android:id="@+id/hostCopy"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="Copy"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/hostPaste"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Paste"
+        android:visibility="gone" />
+
+    <Button
         android:id="@+id/hostStop"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

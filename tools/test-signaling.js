@@ -236,10 +236,39 @@ describe("FineDesk private signaling", () => {
     viewer.send({
       type: "session_request",
       to: host.identity.deviceId,
-      body: { sessionId: randomId(), actions: ["view_screen", "files"] },
+      body: { sessionId: randomId(), actions: ["view_screen", "ring"] },
     });
     const unsupported = await viewer.wait((message) => message.type === "error");
     assert.equal(unsupported.body.code, "unsupported_action");
+
+    const filesSession = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: filesSession, actions: ["files"] },
+    });
+    await host.wait((message) => message.type === "session_request" && message.body.sessionId === filesSession);
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId: filesSession, sdp: "v=0", sdpSig: "nope" },
+    });
+    const filesBlocked = await viewer.wait((message) => message.type === "error" && message.body.code === "consent_required");
+    assert.equal(filesBlocked.body.code, "consent_required");
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId: filesSession, decision: "deny" },
+    });
+    const filesDenied = await viewer.wait((message) => message.type === "session_consent" && message.body.sessionId === filesSession);
+    assert.equal(filesDenied.body.decision, "deny");
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId: filesSession, sdp: "v=0", sdpSig: "nope" },
+    });
+    const afterDeny = await viewer.wait((message) => message.type === "error");
+    assert.equal(afterDeny.body.code, "unknown_session");
 
     host.send({ type: "unpair", to: viewer.identity.deviceId, body: { peerId: viewer.identity.deviceId } });
     await host.wait((message) => message.type === "unpaired");
@@ -345,10 +374,32 @@ describe("FineDesk private signaling", () => {
     viewer.send({
       type: "session_request",
       to: host.identity.deviceId,
-      body: { sessionId: randomId(), actions: ["view_screen", "files"] },
+      body: { sessionId: randomId(), actions: ["clipboard", "ring"] },
     });
     const unsupported = await viewer.wait((message) => message.type === "error" && message.body.code === "unsupported_action");
     assert.equal(unsupported.body.code, "unsupported_action");
+
+    const clipSession = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: clipSession, actions: ["clipboard"] },
+    });
+    await host.wait((message) => message.type === "session_request" && message.body.sessionId === clipSession);
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId: clipSession, sdp: "v=0", sdpSig: "nope" },
+    });
+    const clipBlocked = await viewer.wait((message) => message.type === "error" && message.body.code === "consent_required");
+    assert.equal(clipBlocked.body.code, "consent_required");
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId: clipSession, decision: "deny" },
+    });
+    const clipDenied = await viewer.wait((message) => message.type === "session_consent" && message.body.sessionId === clipSession);
+    assert.equal(clipDenied.body.decision, "deny");
 
     host.close();
     viewer.close();

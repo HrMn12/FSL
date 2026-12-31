@@ -1,6 +1,6 @@
 # FineDesk protocol (finedesk/1)
 
-FineDesk clients meet at a private signaling service over TLS 1.2 or newer. Screen video travels on WebRTC after pairing and consent. Signaling never carries screen frames or input events.
+FineDesk clients meet at a private signaling service over TLS 1.2 or newer. Screen video, input, files, and clipboard travel on WebRTC after pairing and consent. Signaling never carries screen frames, input events, file contents, or clipboard text.
 
 Default LAN port: `47831`. URL form: `wss://<host>:47831/signal`.
 
@@ -40,7 +40,7 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `pair_complete` | server to both | Trust may be stored |
 | `unpair` | either | Drop the pair |
 | `presence` | server to paired peers | Online or offline |
-| `session_request` | viewer to host | Ask to view the screen, and optionally to control it |
+| `session_request` | viewer to host | Ask to view the screen, control it, browse files, or use clipboard |
 | `session_consent` | host to viewer | `allow` or `deny` |
 | `session_offer` | viewer to host | Signed WebRTC SDP offer |
 | `session_answer` | host to viewer | Signed WebRTC SDP answer |
@@ -48,7 +48,9 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `session_end` | both | Stop or failure reason |
 | `error` | server to client | Clear failure |
 
-Allowed session actions are `view_screen`, optional `control` for an Android host, and optional `control_input` for a Windows host. Every request must include `view_screen`. Files, clipboard, and ring stay unused. A locked phone may still show its lock screen; remote input is ignored while the keyguard is showing.
+Allowed session actions are `view_screen`, optional `control` for an Android host, optional `control_input` for a Windows host, `files`, and `clipboard`. A request must include `view_screen`, `files`, or `clipboard`. Control still requires `view_screen`. Ring stays unused. A locked phone may still show its lock screen; remote input is ignored while the keyguard is showing.
+
+Deny starts no capture, input, file transfer, or clipboard copy. An offer, answer, or ICE candidate before Allow is refused with `consent_required`.
 
 ## Pairing PIN proof
 
@@ -92,6 +94,34 @@ When the host is a Windows PC, events are JSON objects with `v: 1` and a `kind`:
 - `release` — lift buttons and modifiers
 
 The Windows host injects those events only while the consented session is active and `control_input` was allowed.
+
+## Files data channel
+
+After Allow for a `files` session, the viewer opens a WebRTC data channel named `files`. Each device serves only its owner-chosen folder. Paths are relative to that folder. `..`, absolute paths, and names with separators are refused.
+
+Messages are JSON with `v: 1` and a `kind`:
+
+| kind | Purpose |
+| --- | --- |
+| `list` / `list_ok` | Browse one folder |
+| `pull` / `pull_ok` | Download a file from the other device into the local chosen folder |
+| `push` / `push_ok` | Upload a local file into the other device's current folder |
+| `chunk` | Base64 file bytes, at most 12 KiB each |
+| `done` | Transfer finished |
+| `error` | Refusal, including `consent_required` |
+
+A file may be at most 16 MiB. Transfer starts only while the files session is allowed.
+
+## Clipboard data channel
+
+After Allow for a `clipboard` session, the viewer opens a WebRTC data channel named `clipboard`. Copy is an explicit action on the sending device. The receiving device stores the text and writes the system clipboard only after an explicit Paste. Android also opens a focus screen when the platform requires the app to be in front before clipboard access.
+
+| kind | Purpose |
+| --- | --- |
+| `copy` | Sender copied text after an explicit Copy |
+| `copy_ack` | Receiver stored the text and is waiting for Paste |
+
+Clipboard text is limited to 64 KiB. There is no automatic clipboard sync.
 
 ## Invitation
 

@@ -93,6 +93,26 @@ function isTrusted(deviceId) {
   return loadTrust().peers.some((peer) => peer.deviceId === deviceId);
 }
 
+function defaultShareFolder() {
+  return path.join(ensureRoot(), "files");
+}
+
+function loadSettings() {
+  const settings = readJson(path.join(ensureRoot(), "settings.json"), {});
+  const shareFolder = settings.shareFolder || defaultShareFolder();
+  fs.mkdirSync(shareFolder, { recursive: true, mode: 0o700 });
+  return { shareFolder };
+}
+
+function saveSettings(settings) {
+  const next = {
+    shareFolder: settings.shareFolder || defaultShareFolder(),
+  };
+  fs.mkdirSync(next.shareFolder, { recursive: true, mode: 0o700 });
+  writeJson(path.join(ensureRoot(), "settings.json"), next);
+  return next;
+}
+
 module.exports = {
   dataRoot,
   loadIdentity,
@@ -102,4 +122,7 @@ module.exports = {
   upsertPeer,
   removePeer,
   isTrusted,
+  defaultShareFolder,
+  loadSettings,
+  saveSettings,
 };

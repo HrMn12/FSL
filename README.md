@@ -1,8 +1,8 @@
 # FineDesk
 
-FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, and phone-to-phone or phone-to-tablet view and control.
+FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, phone-to-phone or phone-to-tablet view and control, consented file browse and transfer, and explicit clipboard Copy and Paste.
 
-This build does not include files, clipboard, or ring.
+This build does not include ring.
 
 ## What you need
 
@@ -89,6 +89,16 @@ If the phone is locked, the other device may see the lock screen. Unlock, PIN, p
 5. Control also needs FineDesk input turned on on the device being controlled.
 
 A tablet uses the same steps as a phone.
+
+## Files and clipboard
+
+1. On each device, choose the folder FineDesk may browse and write. On the PC this is **Choose folder**. On a phone or tablet this is **Choose folder**. Until you pick one, FineDesk uses its own FineDesk folder.
+2. Pair as usual. On a paired device, choose **Files** or **Clipboard**.
+3. The other device shows Allow or Deny. Deny starts no transfer.
+4. After Allow for files, browse the other device's chosen folder, download a file into your chosen folder, or send a local file.
+5. After Allow for clipboard, choose **Copy** on the sending device. The receiving device holds the text until you choose **Paste**. On Android, Copy and Paste use a focused FineDesk screen because the platform requires the app to be in front.
+
+Stop on either device ends the files or clipboard session.
 
 ## Protocol and security
 

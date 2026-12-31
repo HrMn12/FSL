@@ -49,4 +49,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .phone-keys { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--line); }
 .peers li { align-items: center; }
 .peer-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.share-panel { position: fixed; inset: 0; background: #07090d; display: grid; grid-template-rows: auto 1fr; z-index: 6; }
+.share-body { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; padding: 16px 18px; overflow: auto; }
+.share-col h2 { margin: 12px 0 8px; font-size: 15px; }
+.file-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.file-list li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.file-list button { padding: 6px 10px; }
 @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
