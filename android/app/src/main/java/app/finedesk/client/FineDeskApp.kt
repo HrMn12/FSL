@@ -9,6 +9,8 @@ class FineDeskApp : Application() {
         private set
     lateinit var signaling: SignalingClient
         private set
+    lateinit var host: PhoneHostController
+        private set
     val logLines = mutableListOf<String>()
 
     override fun onCreate() {
@@ -17,6 +19,8 @@ class FineDeskApp : Application() {
         identity = IdentityStore(this).loadOrCreate()
         trust = TrustStore(this)
         signaling = SignalingClient(identity)
+        host = PhoneHostController(this)
+        host.start()
     }
 
     fun log(line: String) {

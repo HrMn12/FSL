@@ -1,5 +1,6 @@
 package app.finedesk.client
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -175,6 +176,7 @@ class PairActivity : AppCompatActivity(), SignalingClient.Listener {
                     ),
                 )
                 app.log("Paired with $hostName.")
+                startForegroundService(Intent(this, SignalingService::class.java))
                 finish()
             }
             "pair_reject" -> status("Pairing was rejected: ${body.optString("reason")}")

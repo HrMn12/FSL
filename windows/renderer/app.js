@@ -3,6 +3,10 @@
 const state = {
   pc: null,
   stream: null,
+  viewer: null,
+  input: null,
+  control: false,
+  pointerDown: false,
 };
 
 const els = {
@@ -27,6 +31,11 @@ const els = {
   consentCopy: document.getElementById("consent-copy"),
   banner: document.getElementById("banner"),
   bannerText: document.getElementById("banner-text"),
+  phoneViewer: document.getElementById("phone-viewer"),
+  phoneVideo: document.getElementById("phone-video"),
+  phoneKeys: document.getElementById("phone-keys"),
+  viewerTitle: document.getElementById("viewer-title"),
+  viewerStatus: document.getElementById("viewer-status"),
 };
 
 function render(snapshot) {
@@ -46,11 +55,22 @@ function render(snapshot) {
     const item = document.createElement("li");
     const label = document.createElement("span");
     label.textContent = `${peer.name} · ${peer.online ? "online" : "offline"}`;
+    const actions = document.createElement("div");
+    actions.className = "peer-actions";
+    const view = document.createElement("button");
+    view.textContent = "View phone";
+    view.disabled = !peer.online;
+    view.onclick = () => requestPhone(peer.deviceId, false);
+    const control = document.createElement("button");
+    control.textContent = "View and control";
+    control.disabled = !peer.online;
+    control.onclick = () => requestPhone(peer.deviceId, true);
     const button = document.createElement("button");
     button.className = "ghost";
     button.textContent = "Unpair";
     button.onclick = () => window.finedesk.unpair(peer.deviceId);
-    item.append(label, button);
+    actions.append(view, control, button);
+    item.append(label, actions);
     els.peers.appendChild(item);
   }
   els.log.innerHTML = "";
@@ -86,7 +106,33 @@ function render(snapshot) {
     els.bannerText.textContent = `${snapshot.activeSession.name} is viewing this screen.`;
   } else {
     els.banner.classList.add("hidden");
-    stopLocalCapture();
+    if (!snapshot.activeViewer) {
+      stopLocalCapture();
+    }
+  }
+  if (snapshot.pendingViewer) {
+    els.phoneViewer.classList.remove("hidden");
+    els.viewerTitle.textContent = snapshot.pendingViewer.name;
+    els.viewerStatus.textContent = `Waiting for ${snapshot.pendingViewer.name} to Allow or Deny.`;
+    els.phoneKeys.classList.toggle("hidden", !snapshot.pendingViewer.control);
+  } else if (snapshot.activeViewer) {
+    els.phoneViewer.classList.remove("hidden");
+    els.viewerTitle.textContent = snapshot.activeViewer.name;
+    if (!els.phoneVideo.srcObject) {
+      els.viewerStatus.textContent = `${snapshot.activeViewer.name} allowed the session. Waiting for the phone screen.`;
+    }
+    els.phoneKeys.classList.toggle("hidden", !snapshot.activeViewer.control);
+    state.control = Boolean(snapshot.activeViewer.control);
+  } else if (!state.viewer) {
+    els.phoneViewer.classList.add("hidden");
+  }
+}
+
+async function requestPhone(deviceId, control) {
+  try {
+    await window.finedesk.viewPhone({ deviceId, control });
+  } catch (error) {
+    alert(error.message || String(error));
   }
 }
 
@@ -140,6 +186,80 @@ function stopLocalCapture() {
   }
 }
 
+function stopPhoneViewer() {
+  if (state.input) {
+    try {
+      state.input.close();
+    } catch {
+      /* ignore */
+    }
+    state.input = null;
+  }
+  if (state.viewer) {
+    state.viewer.close();
+    state.viewer = null;
+  }
+  els.phoneVideo.srcObject = null;
+  state.control = false;
+  state.pointerDown = false;
+}
+
+async function startPhoneViewer(session) {
+  stopPhoneViewer();
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  pc.addTransceiver("video", { direction: "recvonly" });
+  if (session.control) {
+    state.input = pc.createDataChannel("input");
+  }
+  pc.ontrack = (event) => {
+    els.phoneVideo.srcObject = event.streams[0] || new MediaStream([event.track]);
+    els.viewerStatus.textContent = session.control
+      ? `Viewing and controlling ${session.name}.`
+      : `Viewing ${session.name}.`;
+    els.phoneVideo.focus();
+  };
+  pc.onicecandidate = (event) => {
+    if (event.candidate) {
+      window.finedesk.sendIce({
+        candidate: event.candidate.candidate,
+        sdpMid: event.candidate.sdpMid,
+        sdpMLineIndex: event.candidate.sdpMLineIndex,
+      });
+    }
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await window.finedesk.sendOffer({ sdp: pc.localDescription.sdp });
+  state.viewer = pc;
+  state.control = Boolean(session.control);
+  els.phoneViewer.classList.remove("hidden");
+}
+
+function sendInput(payload) {
+  if (!state.control || !state.input || state.input.readyState !== "open") {
+    return;
+  }
+  state.input.send(JSON.stringify(payload));
+}
+
+function videoPoint(event) {
+  const video = els.phoneVideo;
+  const rect = video.getBoundingClientRect();
+  const width = video.videoWidth || rect.width;
+  const height = video.videoHeight || rect.height;
+  const scale = Math.min(rect.width / width, rect.height / height);
+  const drawnWidth = width * scale;
+  const drawnHeight = height * scale;
+  const offsetX = rect.left + (rect.width - drawnWidth) / 2;
+  const offsetY = rect.top + (rect.height - drawnHeight) / 2;
+  const x = (event.clientX - offsetX) / drawnWidth;
+  const y = (event.clientY - offsetY) / drawnHeight;
+  if (x < 0 || y < 0 || x > 1 || y > 1) {
+    return null;
+  }
+  return { x, y };
+}
+
 els.createInvite.onclick = async () => {
   try {
     await window.finedesk.createInvite(els.pin.value.trim());
@@ -153,6 +273,42 @@ document.getElementById("pair-reject").onclick = () => window.finedesk.rejectPai
 document.getElementById("consent-allow").onclick = () => window.finedesk.allowSession();
 document.getElementById("consent-deny").onclick = () => window.finedesk.denySession();
 document.getElementById("session-stop").onclick = () => window.finedesk.stopSession();
+document.getElementById("viewer-stop").onclick = () => window.finedesk.stopSession();
+els.phoneVideo.tabIndex = 0;
+els.phoneVideo.addEventListener("pointerdown", (event) => {
+  const point = videoPoint(event);
+  if (!point) return;
+  state.pointerDown = true;
+  els.phoneVideo.setPointerCapture(event.pointerId);
+  sendInput({ kind: "pointer", phase: "down", x: point.x, y: point.y });
+});
+els.phoneVideo.addEventListener("pointermove", (event) => {
+  if (!state.pointerDown) return;
+  const point = videoPoint(event);
+  if (!point) return;
+  sendInput({ kind: "pointer", phase: "move", x: point.x, y: point.y });
+});
+els.phoneVideo.addEventListener("pointerup", (event) => {
+  if (!state.pointerDown) return;
+  state.pointerDown = false;
+  const point = videoPoint(event) || { x: 0, y: 0 };
+  sendInput({ kind: "pointer", phase: "up", x: Math.min(1, Math.max(0, point.x)), y: Math.min(1, Math.max(0, point.y)) });
+});
+els.phoneVideo.addEventListener("keydown", (event) => {
+  if (!state.control) return;
+  if (event.key === "Backspace" || event.key === "Enter" || event.key === "Tab") {
+    event.preventDefault();
+    sendInput({ kind: "key", key: event.key });
+    return;
+  }
+  if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    sendInput({ kind: "text", text: event.key });
+  }
+});
+document.querySelectorAll("[data-nav]").forEach((button) => {
+  button.onclick = () => sendInput({ kind: "nav", key: button.getAttribute("data-nav") });
+});
 
 window.finedesk.onEvent(async (event) => {
   if (event.type === "state") {
@@ -175,6 +331,38 @@ window.finedesk.onEvent(async (event) => {
   }
   if (event.type === "rtc-stop") {
     stopLocalCapture();
+  }
+  if (event.type === "viewer-start") {
+    try {
+      await startPhoneViewer(event.session);
+    } catch (error) {
+      await window.finedesk.stopSession();
+      alert(`Could not start the phone viewer: ${error.message || error}`);
+    }
+  }
+  if (event.type === "rtc-answer" && state.viewer) {
+    try {
+      await state.viewer.setRemoteDescription({ type: "answer", sdp: event.answer.sdp });
+      if (event.answer.iceQueue) {
+        for (const candidate of event.answer.iceQueue) {
+          await state.viewer.addIceCandidate(candidate);
+        }
+      }
+    } catch (error) {
+      await window.finedesk.stopSession();
+      alert(`Phone answer failed: ${error.message || error}`);
+    }
+  }
+  if (event.type === "rtc-ice" && state.viewer) {
+    try {
+      await state.viewer.addIceCandidate(event.candidate);
+    } catch {
+      /* ignore late candidates */
+    }
+  }
+  if (event.type === "viewer-stop") {
+    stopPhoneViewer();
+    els.phoneViewer.classList.add("hidden");
   }
 });
 

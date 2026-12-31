@@ -62,4 +62,15 @@ describe("FineDesk protocol", () => {
     assert.equal(protocol.verifySdp(identity.publicKey, sdp, sig), true);
     assert.equal(protocol.verifySdp(identity.publicKey, `${sdp}a=changed\r\n`, sig), false);
   });
+
+  it("accepts view_screen with optional control and rejects other actions", () => {
+    assert.deepEqual(protocol.normalizeSessionActions(["view_screen"]), ["view_screen"]);
+    assert.deepEqual(protocol.normalizeSessionActions(["view_screen", "control"]), ["view_screen", "control"]);
+    assert.equal(protocol.sessionHasControl(["view_screen", "control"]), true);
+    assert.equal(protocol.sessionHasControl(["view_screen"]), false);
+    assert.equal(protocol.normalizeSessionActions(["control"]), null);
+    assert.equal(protocol.normalizeSessionActions(["view_screen", "files"]), null);
+    assert.equal(protocol.normalizeSessionActions(["unlock"]), null);
+    assert.equal(protocol.normalizeSessionActions([]), null);
+  });
 });

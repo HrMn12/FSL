@@ -40,7 +40,7 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `pair_complete` | server to both | Trust may be stored |
 | `unpair` | either | Drop the pair |
 | `presence` | server to paired peers | Online or offline |
-| `session_request` | viewer to host | Ask to view the screen |
+| `session_request` | viewer to host | Ask to view the screen, and optionally to control it |
 | `session_consent` | host to viewer | `allow` or `deny` |
 | `session_offer` | viewer to host | Signed WebRTC SDP offer |
 | `session_answer` | host to viewer | Signed WebRTC SDP answer |
@@ -48,7 +48,20 @@ Server replies use `from: "signaling"` and are not device-signed.
 | `session_end` | both | Stop or failure reason |
 | `error` | server to client | Clear failure |
 
-This first slice allows only the `view_screen` session action.
+Allowed session actions are `view_screen` and `control`. Every request must include `view_screen`. `control` is optional and only injects input after Allow. Files, clipboard, and ring stay unused. A locked phone may still show its lock screen; remote input is ignored while the keyguard is showing.
+
+## Input data channel
+
+After Allow for a control session, the viewer opens a WebRTC data channel named `input`. Messages are JSON:
+
+| kind | Fields | Meaning |
+| --- | --- | --- |
+| `pointer` | `phase` (`down`, `move`, `up`), `x`, `y` | Normalized 0–1 coordinates on the captured screen |
+| `text` | `text` | Characters to insert in the focused non-password field |
+| `key` | `key` (`Backspace`, `Enter`, `Tab`) | Editing keys for a non-password field |
+| `nav` | `key` (`Back`, `Home`, `Recents`) | System navigation |
+
+The host ignores input unless a consented control session is active. It also ignores input on the lock screen and on password or PIN fields. There is no unlock, PIN, password, or pattern message.
 
 ## Pairing PIN proof
 

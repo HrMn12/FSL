@@ -17,8 +17,10 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
             startActivity(Intent(this, PairActivity::class.java))
         }
         findViewById<Button>(R.id.viewButton).setOnClickListener { startView() }
+        findViewById<Button>(R.id.inputButton).setOnClickListener { app.host.openAccessibilitySettings(this) }
         findViewById<Button>(R.id.unpairButton).setOnClickListener { unpair() }
         app.signaling.addListener(this)
+        Notifications.requestPermissionIfNeeded(this)
         render()
         connectIfPaired()
     }
@@ -36,7 +38,10 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
 
     private fun connectIfPaired() {
         val peer = app.trust.peers().firstOrNull() ?: return
-        app.signaling.connect(peer.signalingUrl, peer.certPin)
+        startForegroundService(Intent(this, SignalingService::class.java))
+        if (!app.signaling.isConnectedTo(peer.signalingUrl, peer.certPin)) {
+            app.signaling.connect(peer.signalingUrl, peer.certPin)
+        }
     }
 
     private fun startView() {
@@ -52,6 +57,9 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
         val peer = app.trust.peers().firstOrNull() ?: return
         app.signaling.send("unpair", peer.deviceId, JSONObject().put("peerId", peer.deviceId))
         app.trust.remove(peer.deviceId)
+        app.host.stop("unpaired")
+        stopService(Intent(this, SignalingService::class.java))
+        app.signaling.close()
         app.log("Unpaired ${peer.name}.")
         render()
     }
