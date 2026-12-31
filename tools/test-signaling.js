@@ -205,12 +205,40 @@ describe("FineDesk private signaling", () => {
     });
     await viewer.wait((message) => message.type === "session_end" && message.body.sessionId === reverseAllowed);
 
-    host.send({
+    const controlSession = randomId();
+    viewer.send({
       type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: controlSession, actions: ["view_screen", "control_input"] },
+    });
+    const controlAsk = await host.wait((message) => message.type === "session_request" && message.body.sessionId === controlSession);
+    assert.deepEqual(controlAsk.body.actions, ["view_screen", "control_input"]);
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId: controlSession, sdp: "v=0", sdpSig: "nope" },
+    });
+    const controlBlocked = await viewer.wait((message) => message.type === "error");
+    assert.equal(controlBlocked.body.code, "consent_required");
+    host.send({
+      type: "session_consent",
       to: viewer.identity.deviceId,
+      body: { sessionId: controlSession, decision: "allow", actions: ["view_screen", "control_input"] },
+    });
+    await viewer.wait((message) => message.type === "session_consent" && message.body.sessionId === controlSession);
+    viewer.send({
+      type: "session_end",
+      to: host.identity.deviceId,
+      body: { sessionId: controlSession, reason: "viewer_stop" },
+    });
+    await host.wait((message) => message.type === "session_end" && message.body.sessionId === controlSession);
+
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
       body: { sessionId: randomId(), actions: ["view_screen", "files"] },
     });
-    const unsupported = await host.wait((message) => message.type === "error" && message.body.code === "unsupported_action");
+    const unsupported = await viewer.wait((message) => message.type === "error");
     assert.equal(unsupported.body.code, "unsupported_action");
 
     host.send({ type: "unpair", to: viewer.identity.deviceId, body: { peerId: viewer.identity.deviceId } });
@@ -224,6 +252,103 @@ describe("FineDesk private signaling", () => {
     });
     const afterUnpair = await viewer.wait((message) => message.type === "error");
     assert.equal(afterUnpair.body.code, "not_paired");
+
+    host.close();
+    viewer.close();
+  });
+
+  it("pairs two Android devices and holds a phone session until consent", async () => {
+    const host = new DeviceClient({ name: "Pixel Host", platform: "android" });
+    const viewer = new DeviceClient({ name: "Pixel Viewer", platform: "android" });
+    await host.connect(url, server.pin);
+    await viewer.connect(url, server.pin);
+
+    const inviteId = randomId();
+    const code = randomCode();
+    const pin = "246810";
+    host.send({
+      type: "invite_register",
+      body: { inviteId, code, expiresAt: Date.now() + 60_000 },
+    });
+    await host.wait((message) => message.type === "invite_registered");
+
+    viewer.send({ type: "invite_lookup", body: { code } });
+    const info = await viewer.wait((message) => message.type === "invite_info");
+    assert.equal(info.body.hostId, host.identity.deviceId);
+    assert.equal(info.body.hostPlatform, "android");
+
+    viewer.send({
+      type: "pair_request",
+      to: host.identity.deviceId,
+      body: { inviteId, viewerName: viewer.name, viewerPublicKey: viewer.identity.publicKey },
+    });
+    await host.wait((message) => message.type === "pair_request");
+
+    const hostProof = pairProof(pin, inviteId, "host", host.identity.publicKey, viewer.identity.publicKey);
+    const viewerProof = pairProof(pin, inviteId, "viewer", viewer.identity.publicKey, host.identity.publicKey);
+    host.send({ type: "pair_proof", to: viewer.identity.deviceId, body: { inviteId, role: "host", proof: hostProof } });
+    viewer.send({ type: "pair_proof", to: host.identity.deviceId, body: { inviteId, role: "viewer", proof: viewerProof } });
+    await viewer.wait((message) => message.type === "pair_proof");
+    await host.wait((message) => message.type === "pair_proof");
+    host.send({ type: "pair_confirm", to: viewer.identity.deviceId, body: { inviteId } });
+    viewer.send({ type: "pair_confirm", to: host.identity.deviceId, body: { inviteId } });
+    const hostDone = await host.wait((message) => message.type === "pair_complete");
+    await viewer.wait((message) => message.type === "pair_complete");
+    assert.equal(hostDone.body.hostPlatform, "android");
+    assert.equal(hostDone.body.viewerPlatform, "android");
+
+    const sessionId = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId, actions: ["view_screen", "control"] },
+    });
+    const ask = await host.wait((message) => message.type === "session_request" && message.body.sessionId === sessionId);
+    assert.deepEqual(ask.body.actions, ["view_screen", "control"]);
+
+    viewer.send({
+      type: "session_offer",
+      to: host.identity.deviceId,
+      body: { sessionId, sdp: "v=0", sdpSig: "nope" },
+    });
+    const blocked = await viewer.wait((message) => message.type === "error" && message.body.code === "consent_required");
+    assert.equal(blocked.body.code, "consent_required");
+
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId, decision: "deny" },
+    });
+    const denied = await viewer.wait((message) => message.type === "session_consent" && message.body.sessionId === sessionId);
+    assert.equal(denied.body.decision, "deny");
+
+    const allowedId = randomId();
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: allowedId, actions: ["view_screen", "control"] },
+    });
+    await host.wait((message) => message.type === "session_request" && message.body.sessionId === allowedId);
+    host.send({
+      type: "session_consent",
+      to: viewer.identity.deviceId,
+      body: { sessionId: allowedId, decision: "allow" },
+    });
+    await viewer.wait((message) => message.type === "session_consent" && message.body.sessionId === allowedId);
+    viewer.send({
+      type: "session_end",
+      to: host.identity.deviceId,
+      body: { sessionId: allowedId, reason: "viewer_stop" },
+    });
+    await host.wait((message) => message.type === "session_end" && message.body.sessionId === allowedId);
+
+    viewer.send({
+      type: "session_request",
+      to: host.identity.deviceId,
+      body: { sessionId: randomId(), actions: ["view_screen", "files"] },
+    });
+    const unsupported = await viewer.wait((message) => message.type === "error" && message.body.code === "unsupported_action");
+    assert.equal(unsupported.body.code, "unsupported_action");
 
     host.close();
     viewer.close();

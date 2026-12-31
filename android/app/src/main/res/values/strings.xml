@@ -1,10 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">FineDesk</string>
-    <string name="pair_phone">Pair with a PC</string>
-    <string name="view_screen">View PC screen</string>
+    <string name="pair_phone">Pair a device</string>
+    <string name="create_invite">Create invitation</string>
+    <string name="view_screen">View and control</string>
+    <string name="view_only">View</string>
     <string name="unpair">Unpair</string>
     <string name="stop">Stop</string>
     <string name="enable_input">Turn on FineDesk input</string>
     <string name="accessibility_description">During an allowed FineDesk session, a paired device can tap, swipe, and type on this phone. FineDesk does not unlock the lock screen, and it does not enter a PIN, password, or pattern.</string>
+    <string name="control_hint">Tap to click, drag to move, hold for right-click, two fingers to scroll. Typing stays blocked on the lock screen, UAC, and password fields.</string>
+    <string name="phone_control_hint">Tap, drag, and type. Lock-screen PIN, password, and pattern stay on the other device.</string>
+    <string name="key_esc">Esc</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_backspace">Bksp</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_back">Back</string>
+    <string name="key_home">Home</string>
+    <string name="key_recents">Recents</string>
+    <string name="type_on_pc">Type on the PC</string>
+    <string name="type_on_phone">Type on the phone</string>
+    <string name="send_text">Send</string>
 </resources>

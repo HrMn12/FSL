@@ -40,7 +40,7 @@ object Notifications {
         )
         return Notification.Builder(context, SIGNAL_CHANNEL)
             .setContentTitle("FineDesk is ready")
-            .setContentText("A paired PC can ask to view this phone. Sessions still need Allow.")
+            .setContentText("A paired device can ask to view this phone. Sessions still need Allow.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(open)
             .setOngoing(true)

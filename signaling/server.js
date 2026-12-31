@@ -299,6 +299,7 @@ function startSignaling(options = {}) {
           hostName: found.host.name,
           hostPublicKey: found.host.publicKey,
           hostFingerprint: found.host.fingerprint,
+          hostPlatform: found.host.platform,
         },
         client.deviceId
       )
@@ -396,6 +397,8 @@ function startSignaling(options = {}) {
         viewerPublicKey: viewer ? viewer.publicKey : "",
         hostFingerprint: host ? host.fingerprint : "",
         viewerFingerprint: viewer ? viewer.fingerprint : "",
+        hostPlatform: host ? host.platform : "",
+        viewerPlatform: viewer ? viewer.platform : "",
       };
       if (host) {
         send(host.ws, serverMessage("pair_complete", body, host.deviceId));
@@ -440,7 +443,7 @@ function startSignaling(options = {}) {
           client.ws,
           client.deviceId,
           "unsupported_action",
-          "This FineDesk build allows view_screen, with optional control."
+          "This FineDesk build allows view_screen, with optional control or control_input."
         );
         return;
       }
@@ -450,6 +453,7 @@ function startSignaling(options = {}) {
         hostId: peerId,
         actions,
         allowed: false,
+        actions,
       });
     }
 

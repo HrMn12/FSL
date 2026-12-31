@@ -13,7 +13,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Pair with FineDesk PC"
+            android:text="Pair with a FineDesk device"
             android:textColor="#E8EEF6"
             android:textSize="22sp"
             android:textStyle="bold" />
@@ -29,7 +29,7 @@
             android:id="@+id/addressInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="PC address, for example 192.168.1.8"
+            android:hint="Signaling address, for example 192.168.1.8"
             android:inputType="text"
             android:textColor="#E8EEF6"
             android:textColorHint="#93A0B3" />
@@ -38,7 +38,7 @@
             android:id="@+id/pinHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Certificate pin from the PC, sha256:…"
+            android:hint="Certificate pin, sha256:…"
             android:inputType="text"
             android:textColor="#E8EEF6"
             android:textColorHint="#93A0B3" />

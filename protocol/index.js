@@ -1,13 +1,14 @@
 "use strict";
 
 const crypto = require("crypto");
+const input = require("./input");
 
 const PROTOCOL_VERSION = 1;
 const PROTOCOL_NAME = "finedesk/1";
 const DEFAULT_PORT = 47831;
 const PAIR_INFO = "finedesk-pair-v1";
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const SESSION_ACTIONS = Object.freeze(["view_screen", "control"]);
+const SESSION_ACTIONS = Object.freeze(["view_screen", "control", "control_input"]);
 
 function canonical(value) {
   if (value === null || typeof value !== "object") {
@@ -216,7 +217,11 @@ function normalizeSessionActions(actions) {
 
 function sessionHasControl(actions) {
   const normalized = normalizeSessionActions(actions);
-  return Boolean(normalized && normalized.includes("control"));
+  return Boolean(normalized && (normalized.includes("control") || normalized.includes("control_input")));
+}
+
+function sessionAllowsControl(actions) {
+  return Array.isArray(actions) && actions.includes(input.ACTION_CONTROL);
 }
 
 module.exports = {
@@ -248,6 +253,11 @@ module.exports = {
   parseInviteUri,
   normalizeSessionActions,
   sessionHasControl,
+  sessionAllowsControl,
   b64,
   fromB64,
+  INPUT_CHANNEL: input.INPUT_CHANNEL,
+  ACTION_VIEW: input.ACTION_VIEW,
+  ACTION_CONTROL: input.ACTION_CONTROL,
+  validateInputEvent: input.validateInputEvent,
 };

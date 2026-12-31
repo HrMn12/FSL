@@ -1,13 +1,14 @@
 # FineDesk
 
-FineDesk is a personal remote-access app for the owner's own Android phone and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, a live Windows screen on the phone, and PC view or control of the phone.
+FineDesk is a personal remote-access app for the owner's own Android phone or tablet and Windows PC. This repository currently contains private TLS signaling, PIN pairing, consent, live screen view, phone control of the Windows PC, PC view or control of the phone, and phone-to-phone or phone-to-tablet view and control.
 
-This build does not include phone-to-phone sessions, files, clipboard, ring, or remote mouse and keyboard on the Windows PC.
+This build does not include files, clipboard, or ring.
 
 ## What you need
 
-- A Windows PC and an Android phone on the same LAN
-- Node.js 20+ on the PC
+- A Windows PC and one or more Android phones or tablets
+- Private TLS signaling on the LAN, either from the Windows client or from `npm run signaling`
+- Node.js 20+ on the machine that hosts signaling
 - Android Studio or a local Android SDK to install the phone app
 
 ## Start signaling and the Windows client
@@ -41,40 +42,53 @@ cd android
 gradlew.bat assembleDebug
 ```
 
-Install `android/app/build/outputs/apk/debug/app-debug.apk` on the phone. The application id is `app.finedesk.client`.
+Install `android/app/build/outputs/apk/debug/app-debug.apk` on each phone or tablet. The application id is `app.finedesk.client`. Tablets use the same Android client.
 
 ## Pair with a PIN
 
-1. On the PC, enter a pairing PIN of at least 6 characters and choose **Create invitation**.
-2. The PC shows a QR code and a short code. The PIN is not inside the QR code.
-3. On the phone, open FineDesk and choose **Pair with a PC**.
-4. Scan the QR code, or type the PC address, certificate pin, and short code.
+1. On the inviting device, enter a pairing PIN of at least 6 characters and create an invitation. On the PC this is **Create invitation**. On a phone or tablet this is **Create invitation** after connecting to the private signaling address and certificate pin.
+2. The inviting device shows a QR code and a short code. The PIN is not inside the QR code.
+3. On the joining phone or tablet, open FineDesk and choose **Pair a device**.
+4. Scan the QR code, or type the signaling address, certificate pin, and short code.
 5. Enter the same pairing PIN.
 6. Compare the name and fingerprint on both screens, then confirm on both devices.
 
-Unpair on either device to drop the stored peer key.
+A phone can pair with a PC, with another phone, or with a tablet. Unpair on either device to drop the stored peer key.
 
-Keep FineDesk running on the phone after pairing so the PC can ask to view it. The ready notification can stay up until you Stop it.
+Keep FineDesk running on an Android device after pairing so another paired device can ask to view it. The ready notification can stay up until you Stop it.
 
-## View the PC screen
+## View and control the PC
 
-1. On the phone, choose **View PC screen**.
-2. On the PC, choose **Allow** or **Deny**. Deny starts no capture.
+1. On the phone, choose **View and control PC**.
+2. On the PC, choose **Allow** or **Deny**. Deny starts no capture and no input.
 3. After Allow, the phone shows the live PC screen.
-4. Choose **Stop** on the phone or the PC to end the session.
+4. Tap, drag, hold for right-click, scroll with two fingers, and type with the on-screen keys.
+5. Choose **Stop** on the phone or the PC to end the session.
+
+Remote input works only while that consented session is active. FineDesk does not control the Windows lock screen, UAC prompts, or password fields. Unlock and credential entry stay on the PC.
 
 A new session asks for Allow again.
 
 ## View or control the phone
 
-1. On the phone, turn on **FineDesk input** in Accessibility settings if the PC should tap, swipe, or type.
-2. On the PC, choose **View phone** or **View and control**.
+1. On the phone, turn on **FineDesk input** in Accessibility settings if another device should tap, swipe, or type.
+2. On the PC, choose **View phone** or **View and control**. On another paired phone or tablet, choose **View** or **View and control**.
 3. On the phone, choose **Allow** or **Deny**. Deny starts no capture.
 4. Android then asks to share the screen. That prompt appears every session.
-5. After Allow and the capture prompt, the PC shows the live phone screen.
-6. Choose **Stop** on the PC or the phone to end the session.
+5. After Allow and the capture prompt, the other device shows the live phone screen.
+6. Choose **Stop** on either device to end the session.
 
-If the phone is locked, the PC may see the lock screen. Unlock, PIN, password, and pattern stay on the phone. FineDesk does not enter them from the PC.
+If the phone is locked, the other device may see the lock screen. Unlock, PIN, password, and pattern stay on the phone. FineDesk does not enter them from the other device.
+
+## Phone to phone or tablet
+
+1. Start private signaling. Both Android devices connect to that same signaling address.
+2. One device creates an invitation. The other pairs with the PIN and fingerprint confirm.
+3. Either device can ask to view or control the other.
+4. The device being viewed shows Allow or Deny, then the Android screen-share prompt.
+5. Control also needs FineDesk input turned on on the device being controlled.
+
+A tablet uses the same steps as a phone.
 
 ## Protocol and security
 

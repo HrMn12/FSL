@@ -3,6 +3,7 @@ package app.finedesk.client
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
@@ -16,9 +17,10 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
         findViewById<Button>(R.id.pairButton).setOnClickListener {
             startActivity(Intent(this, PairActivity::class.java))
         }
-        findViewById<Button>(R.id.viewButton).setOnClickListener { startView() }
+        findViewById<Button>(R.id.inviteButton).setOnClickListener {
+            startActivity(Intent(this, InviteActivity::class.java))
+        }
         findViewById<Button>(R.id.inputButton).setOnClickListener { app.host.openAccessibilitySettings(this) }
-        findViewById<Button>(R.id.unpairButton).setOnClickListener { unpair() }
         app.signaling.addListener(this)
         Notifications.requestPermissionIfNeeded(this)
         render()
@@ -37,29 +39,32 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
     }
 
     private fun connectIfPaired() {
-        val peer = app.trust.peers().firstOrNull() ?: return
-        startForegroundService(Intent(this, SignalingService::class.java))
-        if (!app.signaling.isConnectedTo(peer.signalingUrl, peer.certPin)) {
-            app.signaling.connect(peer.signalingUrl, peer.certPin)
-        }
-    }
-
-    private fun startView() {
         val peer = app.trust.peers().firstOrNull()
-        if (peer == null) {
-            findViewById<TextView>(R.id.statusText).text = "Pair with a PC first."
-            return
+        val url = peer?.signalingUrl ?: app.lastSignalingUrl
+        val pin = peer?.certPin ?: app.lastCertPin
+        if (url.isBlank() || pin.isBlank()) return
+        startForegroundService(Intent(this, SignalingService::class.java))
+        if (!app.signaling.isConnectedTo(url, pin)) {
+            app.signaling.connect(url, pin)
         }
-        startActivity(Intent(this, SessionActivity::class.java))
     }
 
-    private fun unpair() {
-        val peer = app.trust.peers().firstOrNull() ?: return
+    private fun startView(peer: TrustedPeer, control: Boolean) {
+        startActivity(
+            Intent(this, SessionActivity::class.java)
+                .putExtra(SessionActivity.EXTRA_DEVICE_ID, peer.deviceId)
+                .putExtra(SessionActivity.EXTRA_CONTROL, control),
+        )
+    }
+
+    private fun unpair(peer: TrustedPeer) {
         app.signaling.send("unpair", peer.deviceId, JSONObject().put("peerId", peer.deviceId))
         app.trust.remove(peer.deviceId)
         app.host.stop("unpaired")
-        stopService(Intent(this, SignalingService::class.java))
-        app.signaling.close()
+        if (app.trust.peers().isEmpty()) {
+            stopService(Intent(this, SignalingService::class.java))
+            app.signaling.close()
+        }
         app.log("Unpaired ${peer.name}.")
         render()
     }
@@ -68,11 +73,34 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
         val identity = app.identity
         findViewById<TextView>(R.id.identityText).text =
             "Name: ${identity.name}\nDevice id: ${identity.deviceId}\nFingerprint:\n${identity.fingerprint}"
-        val peer = app.trust.peers().firstOrNull()
-        findViewById<TextView>(R.id.peerText).text = if (peer == null) {
-            "No paired PC."
+        val peers = app.trust.peers()
+        findViewById<TextView>(R.id.peerText).text = if (peers.isEmpty()) {
+            "No paired devices."
         } else {
-            "Paired PC: ${peer.name}\n${peer.fingerprint}\n${peer.signalingUrl}"
+            peers.joinToString("\n\n") { peer ->
+                val kind = when (peer.platform) {
+                    "android" -> "Android"
+                    "windows" -> "Windows"
+                    else -> "Paired device"
+                }
+                "$kind: ${peer.name}\n${peer.fingerprint}\n${peer.signalingUrl}"
+            }
+        }
+        val actions = findViewById<LinearLayout>(R.id.peerActions)
+        actions.removeAllViews()
+        peers.forEach { peer ->
+            val view = Button(this)
+            view.text = "View ${peer.name}"
+            view.setOnClickListener { startView(peer, false) }
+            actions.addView(view)
+            val control = Button(this)
+            control.text = "View and control ${peer.name}"
+            control.setOnClickListener { startView(peer, true) }
+            actions.addView(control)
+            val unpair = Button(this)
+            unpair.text = "Unpair ${peer.name}"
+            unpair.setOnClickListener { unpair(peer) }
+            actions.addView(unpair)
         }
         findViewById<TextView>(R.id.logText).text = app.logLines.joinToString("\n")
     }
@@ -89,9 +117,10 @@ class MainActivity : AppCompatActivity(), SignalingClient.Listener {
                 "hello_ok" -> findViewById<TextView>(R.id.statusText).text = "Signaling ready."
                 "unpaired" -> {
                     app.trust.remove(message.getJSONObject("body").getString("peerId"))
-                    app.log("The PC unpaired this phone.")
+                    app.log("A paired device unpaired this phone.")
                     render()
                 }
+                "pair_complete" -> render()
                 "error" -> findViewById<TextView>(R.id.statusText).text =
                     message.getJSONObject("body").optString("message")
             }

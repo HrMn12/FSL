@@ -11,6 +11,10 @@ class FineDeskApp : Application() {
         private set
     lateinit var host: PhoneHostController
         private set
+    lateinit var pairHost: PairHostController
+        private set
+    var lastSignalingUrl: String = ""
+    var lastCertPin: String = ""
     val logLines = mutableListOf<String>()
 
     override fun onCreate() {
@@ -21,6 +25,21 @@ class FineDeskApp : Application() {
         signaling = SignalingClient(identity)
         host = PhoneHostController(this)
         host.start()
+        pairHost = PairHostController(this)
+        pairHost.start()
+        val prefs = getSharedPreferences("finedesk_signal", MODE_PRIVATE)
+        lastSignalingUrl = prefs.getString("url", "").orEmpty()
+        lastCertPin = prefs.getString("pin", "").orEmpty()
+    }
+
+    fun rememberSignaling(url: String, pin: String) {
+        lastSignalingUrl = url
+        lastCertPin = pin
+        getSharedPreferences("finedesk_signal", MODE_PRIVATE)
+            .edit()
+            .putString("url", url)
+            .putString("pin", pin)
+            .apply()
     }
 
     fun log(line: String) {

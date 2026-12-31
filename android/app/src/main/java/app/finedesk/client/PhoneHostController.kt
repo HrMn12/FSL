@@ -231,7 +231,7 @@ class PhoneHostController(private val app: FineDeskApp) : SignalingClient.Listen
             peerId = from,
             peerName = peer.name,
             publicKey = peer.publicKey,
-            control = actions.contains("control"),
+            control = Protocol.sessionHasControl(actions),
         )
         app.log("${peer.name} asked to view this phone.")
         showConsent()

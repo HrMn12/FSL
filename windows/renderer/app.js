@@ -7,6 +7,7 @@ const state = {
   input: null,
   control: false,
   pointerDown: false,
+  inputChannel: null,
 };
 
 const els = {
@@ -97,13 +98,17 @@ function render(snapshot) {
   }
   if (snapshot.pendingSession) {
     els.consentModal.classList.remove("hidden");
-    els.consentCopy.textContent = `${snapshot.pendingSession.name} asks to view this PC screen.`;
+    els.consentCopy.textContent = snapshot.pendingSession.control
+      ? `${snapshot.pendingSession.name} asks to view and control this PC. Mouse and keyboard work only while this session is allowed. The lock screen, UAC, and password fields stay local.`
+      : `${snapshot.pendingSession.name} asks to view this PC screen.`;
   } else {
     els.consentModal.classList.add("hidden");
   }
   if (snapshot.activeSession) {
     els.banner.classList.remove("hidden");
-    els.bannerText.textContent = `${snapshot.activeSession.name} is viewing this screen.`;
+    els.bannerText.textContent = snapshot.activeSession.control
+      ? `${snapshot.activeSession.name} is viewing and controlling this PC.`
+      : `${snapshot.activeSession.name} is viewing this screen.`;
   } else {
     els.banner.classList.add("hidden");
     if (!snapshot.activeViewer) {
@@ -153,6 +158,16 @@ async function startHostRtc(offer) {
   });
   const pc = new RTCPeerConnection({ iceServers: [] });
   stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+  pc.ondatachannel = (event) => {
+    const channel = event.channel;
+    if (!channel || channel.label !== "input") {
+      return;
+    }
+    state.inputChannel = channel;
+    channel.onmessage = (message) => {
+      window.finedesk.injectInput(message.data);
+    };
+  };
   pc.onicecandidate = (event) => {
     if (event.candidate) {
       window.finedesk.sendIce({
@@ -176,6 +191,14 @@ async function startHostRtc(offer) {
 }
 
 function stopLocalCapture() {
+  if (state.inputChannel) {
+    try {
+      state.inputChannel.close();
+    } catch {
+      /* ignore */
+    }
+    state.inputChannel = null;
+  }
   if (state.stream) {
     state.stream.getTracks().forEach((track) => track.stop());
     state.stream = null;

@@ -42,9 +42,12 @@ class SignalingService : Service(), SignalingClient.Listener {
     }
 
     private fun connectIfPaired() {
-        val peer = app.trust.peers().firstOrNull() ?: return
-        if (!app.signaling.isConnectedTo(peer.signalingUrl, peer.certPin)) {
-            app.signaling.connect(peer.signalingUrl, peer.certPin)
+        val peer = app.trust.peers().firstOrNull()
+        val url = peer?.signalingUrl ?: app.lastSignalingUrl
+        val pin = peer?.certPin ?: app.lastCertPin
+        if (url.isBlank() || pin.isBlank()) return
+        if (!app.signaling.isConnectedTo(url, pin)) {
+            app.signaling.connect(url, pin)
         }
     }
 

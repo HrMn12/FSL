@@ -202,12 +202,36 @@ object Protocol {
         val unique = mutableListOf<String>()
         for (index in 0 until actions.length()) {
             val action = actions.optString(index)
-            if (action != "view_screen" && action != "control") return null
+            if (action != "view_screen" && action != "control" && action != "control_input") return null
             if (unique.contains(action)) return null
             unique.add(action)
         }
         if (!unique.contains("view_screen")) return null
         return unique
+    }
+
+    fun sessionHasControl(actions: List<String>?): Boolean {
+        return actions != null && (actions.contains("control") || actions.contains("control_input"))
+    }
+
+    fun randomId(): String = java.util.UUID.randomUUID().toString()
+
+    fun randomCode(length: Int = 6): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val random = SecureRandom()
+        val out = StringBuilder()
+        repeat(length) {
+            out.append(alphabet[random.nextInt(alphabet.length)])
+        }
+        return out.toString()
+    }
+
+    fun inviteUri(invite: JSONObject): String {
+        val encoded = Base64.encodeToString(
+            invite.toString().toByteArray(StandardCharsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+        )
+        return "finedesk://invite/$encoded"
     }
 
     fun parseInvite(text: String): JSONObject {
@@ -236,4 +260,9 @@ data class TrustedPeer(
     val fingerprint: String,
     val signalingUrl: String,
     val certPin: String,
-)
+    val platform: String = "unknown",
+) {
+    val isAndroidHost: Boolean
+        get() = platform == "android"
+}
+
