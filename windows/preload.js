@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("finedesk", {
   sendOffer: (payload) => ipcRenderer.invoke("rtc:offer", payload),
   sendIce: (payload) => ipcRenderer.invoke("rtc:ice", payload),
   getDesktopSource: () => ipcRenderer.invoke("capture:source"),
+  injectInput: (payload) => ipcRenderer.invoke("input:event", payload),
   onEvent: (handler) => {
     const wrapped = (_event, payload) => handler(payload);
     ipcRenderer.on("finedesk:event", wrapped);

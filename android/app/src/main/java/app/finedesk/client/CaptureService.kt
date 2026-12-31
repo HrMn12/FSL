@@ -48,7 +48,7 @@ class CaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = FineDeskApp.instance
-        val peerName = app.host.activePeerName.ifBlank { "A paired PC" }
+        val peerName = app.host.activePeerName.ifBlank { "A paired device" }
         val notification = Notifications.capture(this, peerName)
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(Notifications.CAPTURE_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)

@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="View a paired Windows PC, or let that PC view this phone after Allow and the Android screen-share prompt."
+            android:text="View and control a paired PC, phone, or tablet after PIN pairing and Allow."
             android:textColor="#93A0B3" />
 
         <TextView
@@ -48,6 +48,12 @@
             android:layout_marginTop="16dp"
             android:textColor="#E8EEF6" />
 
+        <LinearLayout
+            android:id="@+id/peerActions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
         <Button
             android:id="@+id/pairButton"
             android:layout_width="match_parent"
@@ -56,10 +62,17 @@
             android:text="@string/pair_phone" />
 
         <Button
+            android:id="@+id/inviteButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/create_invite" />
+
+        <Button
             android:id="@+id/viewButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/view_screen" />
+            android:text="@string/view_screen"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/inputButton"
@@ -71,7 +84,8 @@
             android:id="@+id/unpairButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/unpair" />
+            android:text="@string/unpair"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/logText"

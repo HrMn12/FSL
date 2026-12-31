@@ -88,6 +88,7 @@ class TrustStore(context: Context) {
                 fingerprint = obj.getString("fingerprint"),
                 signalingUrl = obj.getString("signalingUrl"),
                 certPin = obj.getString("certPin"),
+                platform = obj.optString("platform", "unknown"),
             )
         }
     }
@@ -113,7 +114,8 @@ class TrustStore(context: Context) {
                     .put("publicKey", peer.publicKey)
                     .put("fingerprint", peer.fingerprint)
                     .put("signalingUrl", peer.signalingUrl)
-                    .put("certPin", peer.certPin),
+                    .put("certPin", peer.certPin)
+                    .put("platform", peer.platform),
             )
         }
         prefs.edit().putString("peers", array.toString()).apply()

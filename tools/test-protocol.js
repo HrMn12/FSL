@@ -55,6 +55,14 @@ describe("FineDesk protocol", () => {
     assert.deepEqual(parsed, invite);
   });
 
+  it("normalizes view and control session actions", () => {
+    assert.deepEqual(protocol.normalizeSessionActions(["view_screen", "control_input"]), [
+      "view_screen",
+      "control_input",
+    ]);
+    assert.equal(protocol.validateInputEvent({ kind: "wheel", x: 0.5, y: 0.5, dy: 1 }).ok, true);
+  });
+
   it("signs SDP so a changed offer fails verification", () => {
     const identity = protocol.generateIdentity();
     const sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n";
@@ -66,7 +74,14 @@ describe("FineDesk protocol", () => {
   it("accepts view_screen with optional control and rejects other actions", () => {
     assert.deepEqual(protocol.normalizeSessionActions(["view_screen"]), ["view_screen"]);
     assert.deepEqual(protocol.normalizeSessionActions(["view_screen", "control"]), ["view_screen", "control"]);
+    assert.deepEqual(protocol.normalizeSessionActions(["view_screen", "control_input"]), [
+      "view_screen",
+      "control_input",
+    ]);
     assert.equal(protocol.sessionHasControl(["view_screen", "control"]), true);
+    assert.equal(protocol.sessionHasControl(["view_screen", "control_input"]), true);
+    assert.equal(protocol.sessionAllowsControl(["view_screen", "control_input"]), true);
+    assert.equal(protocol.sessionAllowsControl(["view_screen", "control"]), false);
     assert.equal(protocol.sessionHasControl(["view_screen"]), false);
     assert.equal(protocol.normalizeSessionActions(["control"]), null);
     assert.equal(protocol.normalizeSessionActions(["view_screen", "files"]), null);

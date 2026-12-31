@@ -7,7 +7,7 @@
   "scripts": {
     "signaling": "node signaling/server.js",
     "windows": "npm start --prefix windows",
-    "test": "node --test tools/test-protocol.js tools/test-signaling.js tools/test-input-policy.js",
+    "test": "node --test tools/test-protocol.js tools/test-signaling.js tools/test-input-policy.js tools/test-input.js",
     "test:media": "node tools/test-webrtc-loopback.js"
   },
   "dependencies": {

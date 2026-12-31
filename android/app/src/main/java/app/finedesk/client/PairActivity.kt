@@ -20,6 +20,7 @@ class PairActivity : AppCompatActivity(), SignalingClient.Listener {
     private var hostPublicKey: String = ""
     private var hostName: String = ""
     private var hostFingerprint: String = ""
+    private var hostPlatform: String = "unknown"
     private var proofOk = false
 
     private val scanner = registerForActivityResult(ScanContract()) { result ->
@@ -56,13 +57,13 @@ class PairActivity : AppCompatActivity(), SignalingClient.Listener {
         findViewById<EditText>(R.id.pinHint).setText(certPin)
         val hostPort = signalingUrl.removePrefix("wss://").substringBefore("/")
         findViewById<EditText>(R.id.addressInput).setText(hostPort.substringBefore(":"))
-        status("Invitation loaded. Enter the pairing PIN shown on the PC.")
+        status("Invitation loaded. Enter the pairing PIN shown on the inviting device.")
     }
 
     private fun startPair() {
         pairPin = findViewById<EditText>(R.id.pairPinInput).text.toString().trim()
         if (pairPin.length < 6) {
-            status("Enter the pairing PIN from the PC.")
+            status("Enter the pairing PIN from the inviting device.")
             return
         }
         if (invite == null) {
@@ -70,20 +71,21 @@ class PairActivity : AppCompatActivity(), SignalingClient.Listener {
             certPin = findViewById<EditText>(R.id.pinHint).text.toString().trim()
             val code = findViewById<EditText>(R.id.codeInput).text.toString().trim().uppercase()
             if (address.isEmpty() || certPin.isEmpty() || code.isEmpty()) {
-                status("Enter the PC address, certificate pin, and short code, or scan the QR code.")
+                status("Enter the signaling address, certificate pin, and short code, or scan the QR code.")
                 return
             }
             signalingUrl = "wss://$address:${Protocol.DEFAULT_PORT}/signal"
             invite = JSONObject().put("code", code)
         }
         status("Connecting with TLS…")
+        app.rememberSignaling(signalingUrl, certPin)
         app.signaling.connect(signalingUrl, certPin)
     }
 
     private fun confirmPair() {
         val current = invite ?: return
         app.signaling.send("pair_confirm", hostId, JSONObject().put("inviteId", current.getString("inviteId")))
-        status("Waiting for the PC to confirm…")
+        status("Waiting for the other device to confirm…")
     }
 
     private fun rejectPair() {
@@ -120,6 +122,7 @@ class PairActivity : AppCompatActivity(), SignalingClient.Listener {
                 hostPublicKey = body.getString("hostPublicKey")
                 hostName = body.getString("hostName")
                 hostFingerprint = body.getString("hostFingerprint")
+                hostPlatform = body.optString("hostPlatform", invite?.optString("hostPlatform").orEmpty()).ifBlank { "unknown" }
                 invite?.put("inviteId", body.getString("inviteId"))
                 app.signaling.send(
                     "pair_request",
@@ -162,7 +165,7 @@ class PairActivity : AppCompatActivity(), SignalingClient.Listener {
                 )
                 findViewById<TextView>(R.id.peerFingerprint).text = "$hostName\n$hostFingerprint"
                 findViewById<Button>(R.id.confirmPairButton).isEnabled = true
-                status("PIN matched. Confirm this fingerprint only if it matches the PC.")
+                status("PIN matched. Confirm this fingerprint only if it matches the other device.")
             }
             "pair_complete" -> {
                 app.trust.upsert(
@@ -173,8 +176,10 @@ class PairActivity : AppCompatActivity(), SignalingClient.Listener {
                         fingerprint = hostFingerprint.ifBlank { body.optString("hostFingerprint") },
                         signalingUrl = signalingUrl,
                         certPin = certPin,
+                        platform = hostPlatform.ifBlank { body.optString("hostPlatform", "unknown") },
                     ),
                 )
+                app.rememberSignaling(signalingUrl, certPin)
                 app.log("Paired with $hostName.")
                 startForegroundService(Intent(this, SignalingService::class.java))
                 finish()
